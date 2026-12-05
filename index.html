@@ -9,89 +9,118 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Public+Sans:wght@400;600;700&display=swap" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css">
+    <!-- Unlocks multithreading on GitHub Pages. Must be the first script. -->
     <script src="coi-serviceworker.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
-<main class="table">
+<main>
 
-    <section class="stage">
-        <div class="side-tag" id="topTag" data-side="b">Stockfish</div>
+    <!-- ================= START SCREEN ================= -->
+    <section id="startScreen" class="screen start">
+        <div class="start-card">
+            <h1>Chess vs Stockfish</h1>
+            <p class="lede">Play against a top engine, right in your browser.</p>
 
-        <div class="board-wrap">
-            <div class="evalbar" id="evalBar" aria-hidden="true">
-                <div class="evalfill" id="evalFill"></div>
+            <button id="startBtn" class="btn primary big" disabled>Loading engine…</button>
+            <p id="startMsg" class="start-msg" aria-live="polite"></p>
+
+            <div class="playas">
+                <span id="playasLabel" class="group-label">Play as</span>
+                <div class="tiles" role="radiogroup" aria-labelledby="playasLabel">
+                    <button type="button" class="tile" role="radio" aria-checked="true" data-color="w">
+                        <span class="tile-king" aria-hidden="true">♚&#xFE0E;</span>
+                        <span class="tile-label">White</span>
+                    </button>
+                    <button type="button" class="tile" role="radio" aria-checked="false" data-color="b">
+                        <span class="tile-king" aria-hidden="true">♚&#xFE0E;</span>
+                        <span class="tile-label">Black</span>
+                    </button>
+                </div>
             </div>
-            <div id="board" role="group" aria-label="Chess board"></div>
-            <div id="promo" class="promo hidden" role="group" aria-label="Choose a promotion piece"></div>
-        </div>
 
-        <div class="think" id="think" aria-hidden="true"><span></span></div>
-        <div class="side-tag" id="bottomTag" data-side="w">You</div>
+            <details id="otherSettings" class="other">
+                <summary><span class="dot" aria-hidden="true"></span>Other settings</summary>
+
+                <!-- This block moves to the game screen when a game starts -->
+                <div id="settingsBlock" class="settings-block">
+                    <div class="fields">
+                        <label>Think time per move
+                            <select id="timeSel">
+                                <option value="1000">1 second</option>
+                                <option value="3000">3 seconds</option>
+                                <option value="5000" selected>5 seconds</option>
+                                <option value="10000">10 seconds</option>
+                                <option value="30000">30 seconds</option>
+                                <option value="60000">60 seconds</option>
+                            </select>
+                        </label>
+
+                        <label>Threads <span id="threadsNote" class="note"></span>
+                            <input id="threadsIn" type="number" min="1" value="1">
+                        </label>
+
+                        <label>Hash memory
+                            <select id="hashSel">
+                                <option value="64">64 MB</option>
+                                <option value="128">128 MB</option>
+                                <option value="256" selected>256 MB</option>
+                                <option value="512">512 MB</option>
+                                <option value="1024">1024 MB</option>
+                            </select>
+                        </label>
+
+                        <label>Strength: <b id="skillVal">20</b> of 20
+                            <input id="skillIn" type="range" min="0" max="20" value="20">
+                        </label>
+                    </div>
+                    <p class="hint">20 is full power. Lower it if the bot is too strong for you. Changes apply to the bot's next move.</p>
+                </div>
+            </details>
+        </div>
     </section>
 
-    <aside class="desk">
-        <header>
-            <h1>Chess vs Stockfish</h1>
-            <p id="status" class="status" aria-live="polite">Loading engine…</p>
-        </header>
+    <!-- ================= GAME SCREEN ================= -->
+    <section id="gameScreen" class="screen table" hidden>
 
-        <div class="readout">
-            <div><b id="depthVal">–</b><span>Search depth</span></div>
-            <div><b id="evalVal">–</b><span>Evaluation (White)</span></div>
-        </div>
+        <div class="stage">
+            <div class="side-tag" id="topTag" data-side="b">Stockfish</div>
 
-        <div class="actions">
-            <button id="newBtn" class="btn primary">New game</button>
-            <button id="undoBtn" class="btn ghost">Undo move</button>
-            <button id="flipBtn" class="btn ghost">Flip board</button>
-        </div>
-
-        <h2>Moves</h2>
-        <div id="moves" class="moves"></div>
-
-        <details id="settings" class="settings">
-            <summary>Engine settings</summary>
-            <div class="fields">
-                <label>Play as
-                    <select id="colorSel">
-                        <option value="w">White</option>
-                        <option value="b">Black</option>
-                    </select>
-                </label>
-
-                <label>Think time per move
-                    <select id="timeSel">
-                        <option value="1000">1 second</option>
-                        <option value="3000">3 seconds</option>
-                        <option value="5000" selected>5 seconds</option>
-                        <option value="10000">10 seconds</option>
-                        <option value="30000">30 seconds</option>
-                        <option value="60000">60 seconds</option>
-                    </select>
-                </label>
-
-                <label>Threads <span id="threadsNote" class="note"></span>
-                    <input id="threadsIn" type="number" min="1" value="1">
-                </label>
-
-                <label>Hash memory
-                    <select id="hashSel">
-                        <option value="64">64 MB</option>
-                        <option value="128">128 MB</option>
-                        <option value="256" selected>256 MB</option>
-                        <option value="512">512 MB</option>
-                        <option value="1024">1024 MB</option>
-                    </select>
-                </label>
-
-                <label>Strength: <b id="skillVal">20</b> of 20
-                    <input id="skillIn" type="range" min="0" max="20" value="20">
-                </label>
+            <div class="board-wrap">
+                <div class="evalbar" id="evalBar" aria-hidden="true">
+                    <div class="evalfill" id="evalFill"></div>
+                </div>
+                <div id="board" role="group" aria-label="Chess board"></div>
+                <div id="promo" class="promo hidden" role="group" aria-label="Choose a promotion piece"></div>
             </div>
-            <p class="hint">20 is full power. Lower it if the bot is too strong for you. Changes to threads, hash and strength apply to the next move.</p>
-        </details>
-    </aside>
+
+            <div class="think" id="think" aria-hidden="true"><span></span></div>
+            <div class="side-tag" id="bottomTag" data-side="w">You</div>
+        </div>
+
+        <aside class="desk">
+            <p id="status" class="status" aria-live="polite">Loading engine…</p>
+
+            <div class="readout">
+                <div><b id="depthVal">–</b><span>Search depth</span></div>
+                <div><b id="evalVal">–</b><span>Evaluation (White)</span></div>
+            </div>
+
+            <div class="actions">
+                <button id="flipBtn" class="btn ghost">Flip board</button>
+                <button id="undoBtn" class="btn ghost">Undo move</button>
+                <button id="newBtn" class="btn ghost">New game</button>
+                <button id="menuBtn" class="btn ghost">Main menu</button>
+            </div>
+
+            <h2>Moves</h2>
+            <div id="moves" class="moves"></div>
+
+            <h2>Game settings</h2>
+            <div id="gameSlot"></div>
+        </aside>
+
+    </section>
 
 </main>
 

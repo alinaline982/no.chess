@@ -1,7 +1,12 @@
+// ============================================================
+// CONFIG: the Stockfish .js file inside /engine
+// (its matching .wasm file must sit in the same folder)
+// ============================================================
 const ENGINE_PATH = "engine/stockfish-19.js";
 
 const game = new Chess();
-let playerColor = "w";
+let chosenColor = "w"; // picked on the start screen
+let playerColor = "w"; // used during the game
 let flipped = false;
 let selected = null;
 let targets = [];
@@ -10,7 +15,8 @@ let lastMove = null;
 let engine = null;
 let engineReady = false;
 let searching = false;
-let ignoreBest = 0;
+let optionsDirty = false;
+let ignoreBest = 0; // stale "bestmove" replies to skip after a stop
 
 const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
@@ -19,17 +25,24 @@ const FILES = "abcdefgh";
 const $ = (id) => document.getElementById(id);
 const boardEl = $("board");
 
+// ---------- Engine ----------
 function startEngine() {
   try {
     engine = new Worker(ENGINE_PATH);
   } catch (err) {
-    setStatus("Could not start the engine. Check ENGINE_PATH in app.js.");
+    engineFail("Could not start the engine. Check ENGINE_PATH in app.js.");
     return;
   }
   engine.onmessage = (e) => onEngine(String(e.data));
   engine.onerror = () =>
-    setStatus("Engine failed to load. Check ENGINE_PATH in app.js and the engine folder.");
+    engineFail("Engine failed to load. Check ENGINE_PATH in app.js and the engine folder.");
   send("uci");
+}
+
+function engineFail(msg) {
+  $("startMsg").textContent = msg;
+  $("startBtn").textContent = "Engine unavailable";
+  setStatus(msg);
 }
 
 function send(cmd) {
@@ -43,6 +56,9 @@ function onEngine(line) {
   } else if (line === "readyok") {
     if (!engineReady) {
       engineReady = true;
+      $("startBtn").disabled = false;
+      $("startBtn").textContent = "Start game";
+      $("startMsg").textContent = "";
       updateStatus();
       maybeEngineMove();
     }
@@ -61,8 +77,10 @@ function applyOptions() {
   send("setoption name UCI_LimitStrength value false");
   send("setoption name Skill Level value " + $("skillIn").value);
   send("setoption name MultiPV value 1");
+  optionsDirty = false;
 }
 
+// Engine scores are from the side to move; show everything from White's view.
 function parseInfo(line) {
   const depth = (line.match(/ depth (\d+)/) || [])[1];
   const cp = line.match(/ score cp (-?\d+)/);
@@ -97,7 +115,7 @@ function startThink() {
   const t = $("think");
   t.style.setProperty("--t", $("timeSel").value + "ms");
   t.classList.remove("on");
-  void t.offsetWidth;
+  void t.offsetWidth; // restart the animation
   t.classList.add("on");
 }
 
@@ -107,10 +125,12 @@ function stopThink() {
 
 function maybeEngineMove() {
   if (!engineReady || searching || game.game_over()) return;
+  if ($("gameScreen").hidden) return;
   if (game.turn() === playerColor) return;
   searching = true;
   updateStatus();
   startThink();
+  if (optionsDirty) applyOptions();
   send("position fen " + game.fen());
   send("go movetime " + $("timeSel").value);
 }
@@ -147,6 +167,7 @@ function onBestMove(line) {
   render();
 }
 
+// ---------- Board ----------
 function orientation() {
   return (playerColor === "w") !== flipped ? "w" : "b";
 }
@@ -180,6 +201,8 @@ function render(focusSq) {
         sq.classList.add("target");
         if (piece) sq.classList.add("has-piece");
       }
+
+      // Keyboard: your own pieces and the highlighted targets can be focused
       const playable = myTurn && ((piece && piece.color === playerColor) || targets.includes(name));
       if (playable) {
         sq.tabIndex = 0;
@@ -261,6 +284,7 @@ function renderMoves() {
   el.scrollTop = el.scrollHeight;
 }
 
+// ---------- Player input ----------
 function onSquare(name, viaKeyboard) {
   if (!engineReady || searching || game.game_over()) return;
   if (game.turn() !== playerColor) return;
@@ -318,6 +342,7 @@ function hidePromo() {
   $("promo").classList.add("hidden");
 }
 
+// ---------- Status ----------
 function setStatus(t) {
   $("status").textContent = t;
 }
@@ -341,11 +366,36 @@ function updateStatus() {
   }
 }
 
+// ---------- Screens ----------
+function showGameScreen() {
+  $("gameSlot").appendChild($("settingsBlock"));
+  $("startScreen").hidden = true;
+  $("gameScreen").hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function showStartScreen() {
+  stopSearch();
+  hidePromo();
+  $("otherSettings").appendChild($("settingsBlock"));
+  $("gameScreen").hidden = true;
+  $("startScreen").hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function startGame() {
+  if (!engineReady) return;
+  playerColor = chosenColor;
+  showGameScreen();
+  if (optionsDirty) applyOptions();
+  newGame();
+}
+
+// ---------- Game actions ----------
 function newGame() {
   stopSearch();
   hidePromo();
   game.reset();
-  playerColor = $("colorSel").value;
   flipped = false;
   selected = null;
   targets = [];
@@ -370,24 +420,45 @@ function undo() {
   maybeEngineMove();
 }
 
+// ---------- Wiring ----------
+$("startBtn").onclick = startGame;
 $("newBtn").onclick = newGame;
 $("undoBtn").onclick = undo;
+$("menuBtn").onclick = showStartScreen;
 $("flipBtn").onclick = () => {
   flipped = !flipped;
   render();
 };
 
+// "Play as" tiles
+const tiles = Array.from(document.querySelectorAll(".tile"));
+function pickColor(color) {
+  chosenColor = color;
+  tiles.forEach((t) => t.setAttribute("aria-checked", String(t.dataset.color === color)));
+}
+tiles.forEach((t) => {
+  t.onclick = () => pickColor(t.dataset.color);
+  t.onkeydown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const next = chosenColor === "w" ? "b" : "w";
+      pickColor(next);
+      tiles.find((x) => x.dataset.color === next).focus();
+    }
+  };
+});
+
+// Settings (the block lives on the start screen or the game screen)
 $("skillIn").oninput = () => {
   $("skillVal").textContent = $("skillIn").value;
 };
 ["skillIn", "hashSel", "threadsIn"].forEach((id) => {
   $(id).onchange = () => {
-    if (!engineReady || searching) return;
-    applyOptions();
-    send("isready");
+    optionsDirty = true; // applied before the bot's next move
   };
 });
 
+// ---------- Init ----------
 (function init() {
   const cores = navigator.hardwareConcurrency || 2;
   const isolated = window.crossOriginIsolated === true;
@@ -401,9 +472,7 @@ $("skillIn").oninput = () => {
     ti.disabled = true;
     $("threadsNote").textContent = "(multithreading is off: reload once)";
   }
-  // Settings start open on wide screens, closed on phones
-  if (window.matchMedia("(min-width: 980px)").matches) $("settings").open = true;
 
   render();
-  startEngine();
+  startEngine(); // loads in the background while you pick your side
 })();
