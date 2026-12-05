@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chess vs Stockfish</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="coi-serviceworker.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+<main class="layout">
+    <section class="board-col">
+        <div class="player-tag" id="topTag">Stockfish</div>
+        <div id="board" aria-label="Chess board"></div>
+        <div class="player-tag" id="bottomTag">You</div>
+        <div id="promo" class="promo hidden"></div>
+    </section>
+
+    <aside class="panel">
+        <h1>Chess vs Stockfish</h1>
+        <p id="status" class="status">Loading engine…</p>
+        <p id="engineInfo" class="engine-info">&nbsp;</p>
+
+        <div class="buttons">
+            <button id="newBtn">New game</button>
+            <button id="undoBtn">Undo</button>
+            <button id="flipBtn">Flip</button>
+        </div>
+
+        <h2>Moves</h2>
+        <div id="moves" class="moves"></div>
+
+        <h2>Engine settings</h2>
+        <div class="settings">
+            <label>Play as
+                <select id="colorSel">
+                    <option value="w">White</option>
+                    <option value="b">Black</option>
+                </select>
+            </label>
+
+            <label>Think time
+                <select id="timeSel">
+                    <option value="1000">1 second</option>
+                    <option value="3000">3 seconds</option>
+                    <option value="5000" selected>5 seconds</option>
+                    <option value="10000">10 seconds</option>
+                    <option value="30000">30 seconds</option>
+                    <option value="60000">60 seconds</option>
+                </select>
+            </label>
+
+            <label>Threads <span id="threadsNote" class="note"></span>
+                <input id="threadsIn" type="number" min="1" value="1">
+            </label>
+
+            <label>Hash (MB)
+                <select id="hashSel">
+                    <option>64</option>
+                    <option>128</option>
+                    <option selected>256</option>
+                    <option>512</option>
+                    <option>1024</option>
+                </select>
+            </label>
+
+            <label>Strength: <b id="skillVal">20</b> / 20
+                <input id="skillIn" type="range" min="0" max="20" value="20">
+            </label>
+        </div>
+        <p class="hint">Strength 20 is full power. Lower it if the bot is too brutal. Changes to threads and hash apply right away.</p>
+    </aside>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
