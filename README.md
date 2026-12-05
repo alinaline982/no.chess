@@ -1,4 +1,4 @@
-# Chess vs Stockfish
+# [Chess vs Stockfish](https://alinaline982.github.io/no.chess/)
 
 Play chess against Stockfish, one of the strongest chess engines in the world, right in your browser. No install, no account, no server. The engine runs on your own device.
 
