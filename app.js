@@ -11,11 +11,14 @@ let engine = null;
 let engineReady = false;
 let searching = false;
 let ignoreBest = 0;
+
 const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 const FILES = "abcdefgh";
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $("board");
+
 function startEngine() {
   try {
     engine = new Worker(ENGINE_PATH);
@@ -25,7 +28,7 @@ function startEngine() {
   }
   engine.onmessage = (e) => onEngine(String(e.data));
   engine.onerror = () =>
-    setStatus("Engine failed to load. Check the file name in ENGINE_PATH (app.js) and the /engine folder.");
+    setStatus("Engine failed to load. Check ENGINE_PATH in app.js and the engine folder.");
   send("uci");
 }
 
@@ -66,15 +69,40 @@ function parseInfo(line) {
   const mate = line.match(/ score mate (-?\d+)/);
   if (!depth) return;
   const flip = game.turn() === "w" ? 1 : -1;
-  let evalText = "";
+  $("depthVal").textContent = depth;
+
   if (cp) {
-    const v = (parseInt(cp[1], 10) * flip) / 100;
-    evalText = (v > 0 ? "+" : "") + v.toFixed(2);
+    const centipawns = parseInt(cp[1], 10) * flip;
+    const v = centipawns / 100;
+    $("evalVal").textContent = (v > 0 ? "+" : "") + v.toFixed(2);
+    setEvalBar(100 / (1 + Math.exp(-centipawns / 250)));
   } else if (mate) {
     const m = parseInt(mate[1], 10) * flip;
-    evalText = (m > 0 ? "+M" : "-M") + Math.abs(m);
+    $("evalVal").textContent = (m > 0 ? "+M" : "-M") + Math.abs(m);
+    setEvalBar(m > 0 ? 100 : 0);
   }
-  $("engineInfo").textContent = "Depth " + depth + (evalText ? " | Eval " + evalText : "");
+}
+
+function setEvalBar(whitePercent) {
+  $("evalFill").style.height = Math.max(2, Math.min(98, whitePercent)) + "%";
+}
+
+function resetReadout() {
+  $("depthVal").textContent = "–";
+  $("evalVal").textContent = "–";
+  setEvalBar(50);
+}
+
+function startThink() {
+  const t = $("think");
+  t.style.setProperty("--t", $("timeSel").value + "ms");
+  t.classList.remove("on");
+  void t.offsetWidth;
+  t.classList.add("on");
+}
+
+function stopThink() {
+  $("think").classList.remove("on");
 }
 
 function maybeEngineMove() {
@@ -82,6 +110,7 @@ function maybeEngineMove() {
   if (game.turn() === playerColor) return;
   searching = true;
   updateStatus();
+  startThink();
   send("position fen " + game.fen());
   send("go movetime " + $("timeSel").value);
 }
@@ -91,6 +120,7 @@ function stopSearch() {
     send("stop");
     ignoreBest++;
     searching = false;
+    stopThink();
   }
 }
 
@@ -100,6 +130,7 @@ function onBestMove(line) {
     return;
   }
   searching = false;
+  stopThink();
   const uci = line.split(" ")[1];
   if (!uci || uci === "(none)") {
     updateStatus();
@@ -120,10 +151,11 @@ function orientation() {
   return (playerColor === "w") !== flipped ? "w" : "b";
 }
 
-function render() {
+function render(focusSq) {
   const o = orientation();
   const grid = game.board();
   const inCheckSq = game.in_check() ? findKing(game.turn()) : null;
+  const myTurn = !searching && !game.game_over() && game.turn() === playerColor;
   boardEl.innerHTML = "";
 
   for (let row = 0; row < 8; row++) {
@@ -136,12 +168,22 @@ function render() {
       const sq = document.createElement("div");
       sq.className = "sq " + ((r + f) % 2 === 0 ? "light" : "dark");
       sq.dataset.sq = name;
+      sq.setAttribute(
+        "aria-label",
+        name + (piece ? ", " + (piece.color === "w" ? "white " : "black ") + NAMES[piece.type] : ", empty")
+      );
+
       if (lastMove && (name === lastMove.from || name === lastMove.to)) sq.classList.add("last");
       if (name === selected) sq.classList.add("sel");
       if (name === inCheckSq) sq.classList.add("check");
       if (targets.includes(name)) {
         sq.classList.add("target");
         if (piece) sq.classList.add("has-piece");
+      }
+      const playable = myTurn && ((piece && piece.color === playerColor) || targets.includes(name));
+      if (playable) {
+        sq.tabIndex = 0;
+        sq.setAttribute("role", "button");
       }
 
       if (col === 0) sq.appendChild(coord("rank", String(8 - r)));
@@ -153,15 +195,33 @@ function render() {
         p.textContent = GLYPH[piece.type] + "\uFE0E";
         sq.appendChild(p);
       }
-      sq.addEventListener("click", () => onSquare(name));
+
+      sq.addEventListener("click", () => onSquare(name, false));
+      sq.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSquare(name, true);
+        }
+      });
       boardEl.appendChild(sq);
     }
   }
 
-  $("topTag").textContent = o === playerColor ? "Stockfish" : "You";
-  $("bottomTag").textContent = o === playerColor ? "You" : "Stockfish";
+  const top = $("topTag");
+  const bottom = $("bottomTag");
+  top.textContent = o === playerColor ? "Stockfish" : "You";
+  bottom.textContent = o === playerColor ? "You" : "Stockfish";
+  top.dataset.side = o === "w" ? "b" : "w";
+  bottom.dataset.side = o;
+  $("evalBar").classList.toggle("flipped", o === "b");
+
   renderMoves();
   updateStatus();
+
+  if (focusSq) {
+    const el = boardEl.querySelector('[data-sq="' + focusSq + '"]');
+    if (el) el.focus();
+  }
 }
 
 function coord(kind, text) {
@@ -194,12 +254,14 @@ function renderMoves() {
     w.textContent = hist[i];
     const b = document.createElement("span");
     b.textContent = hist[i + 1] || "";
+    if (i === hist.length - 1) w.classList.add("cur");
+    if (i + 1 === hist.length - 1) b.classList.add("cur");
     el.append(n, w, b);
   }
   el.scrollTop = el.scrollHeight;
 }
 
-function onSquare(name) {
+function onSquare(name, viaKeyboard) {
   if (!engineReady || searching || game.game_over()) return;
   if (game.turn() !== playerColor) return;
   hidePromo();
@@ -222,7 +284,7 @@ function onSquare(name) {
     selected = null;
     targets = [];
   }
-  render();
+  render(viaKeyboard ? name : null);
 }
 
 function makeMove(from, to, promotion) {
@@ -241,7 +303,7 @@ function showPromo(from, to) {
   ["q", "r", "b", "n"].forEach((t) => {
     const btn = document.createElement("button");
     btn.textContent = GLYPH[t] + "\uFE0E";
-    btn.setAttribute("aria-label", "Promote to " + t);
+    btn.setAttribute("aria-label", "Promote to " + NAMES[t]);
     btn.onclick = () => {
       hidePromo();
       makeMove(from, to, t);
@@ -249,6 +311,7 @@ function showPromo(from, to) {
     box.appendChild(btn);
   });
   box.classList.remove("hidden");
+  box.firstChild.focus();
 }
 
 function hidePromo() {
@@ -287,7 +350,7 @@ function newGame() {
   selected = null;
   targets = [];
   lastMove = null;
-  $("engineInfo").innerHTML = "&nbsp;";
+  resetReadout();
   send("ucinewgame");
   send("isready");
   render();
@@ -319,8 +382,7 @@ $("skillIn").oninput = () => {
 };
 ["skillIn", "hashSel", "threadsIn"].forEach((id) => {
   $(id).onchange = () => {
-    if (!engineReady) return;
-    if (searching) return;
+    if (!engineReady || searching) return;
     applyOptions();
     send("isready");
   };
@@ -337,8 +399,11 @@ $("skillIn").oninput = () => {
   } else {
     ti.value = "1";
     ti.disabled = true;
-    $("threadsNote").textContent = "(1 thread: multithreading is off, reload once)";
+    $("threadsNote").textContent = "(multithreading is off: reload once)";
   }
+  // Settings start open on wide screens, closed on phones
+  if (window.matchMedia("(min-width: 980px)").matches) $("settings").open = true;
+
   render();
   startEngine();
 })();

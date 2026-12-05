@@ -4,73 +4,95 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chess vs Stockfish</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Public+Sans:wght@400;600;700&display=swap" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css">
     <script src="coi-serviceworker.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
-<main class="layout">
-    <section class="board-col">
-        <div class="player-tag" id="topTag">Stockfish</div>
-        <div id="board" aria-label="Chess board"></div>
-        <div class="player-tag" id="bottomTag">You</div>
-        <div id="promo" class="promo hidden"></div>
+<main class="table">
+
+    <section class="stage">
+        <div class="side-tag" id="topTag" data-side="b">Stockfish</div>
+
+        <div class="board-wrap">
+            <div class="evalbar" id="evalBar" aria-hidden="true">
+                <div class="evalfill" id="evalFill"></div>
+            </div>
+            <div id="board" role="group" aria-label="Chess board"></div>
+            <div id="promo" class="promo hidden" role="group" aria-label="Choose a promotion piece"></div>
+        </div>
+
+        <div class="think" id="think" aria-hidden="true"><span></span></div>
+        <div class="side-tag" id="bottomTag" data-side="w">You</div>
     </section>
 
-    <aside class="panel">
-        <h1>Chess vs Stockfish</h1>
-        <p id="status" class="status">Loading engine…</p>
-        <p id="engineInfo" class="engine-info">&nbsp;</p>
+    <aside class="desk">
+        <header>
+            <h1>Chess vs Stockfish</h1>
+            <p id="status" class="status" aria-live="polite">Loading engine…</p>
+        </header>
 
-        <div class="buttons">
-            <button id="newBtn">New game</button>
-            <button id="undoBtn">Undo</button>
-            <button id="flipBtn">Flip</button>
+        <div class="readout">
+            <div><b id="depthVal">–</b><span>Search depth</span></div>
+            <div><b id="evalVal">–</b><span>Evaluation (White)</span></div>
+        </div>
+
+        <div class="actions">
+            <button id="newBtn" class="btn primary">New game</button>
+            <button id="undoBtn" class="btn ghost">Undo move</button>
+            <button id="flipBtn" class="btn ghost">Flip board</button>
         </div>
 
         <h2>Moves</h2>
         <div id="moves" class="moves"></div>
 
-        <h2>Engine settings</h2>
-        <div class="settings">
-            <label>Play as
-                <select id="colorSel">
-                    <option value="w">White</option>
-                    <option value="b">Black</option>
-                </select>
-            </label>
+        <details id="settings" class="settings">
+            <summary>Engine settings</summary>
+            <div class="fields">
+                <label>Play as
+                    <select id="colorSel">
+                        <option value="w">White</option>
+                        <option value="b">Black</option>
+                    </select>
+                </label>
 
-            <label>Think time
-                <select id="timeSel">
-                    <option value="1000">1 second</option>
-                    <option value="3000">3 seconds</option>
-                    <option value="5000" selected>5 seconds</option>
-                    <option value="10000">10 seconds</option>
-                    <option value="30000">30 seconds</option>
-                    <option value="60000">60 seconds</option>
-                </select>
-            </label>
+                <label>Think time per move
+                    <select id="timeSel">
+                        <option value="1000">1 second</option>
+                        <option value="3000">3 seconds</option>
+                        <option value="5000" selected>5 seconds</option>
+                        <option value="10000">10 seconds</option>
+                        <option value="30000">30 seconds</option>
+                        <option value="60000">60 seconds</option>
+                    </select>
+                </label>
 
-            <label>Threads <span id="threadsNote" class="note"></span>
-                <input id="threadsIn" type="number" min="1" value="1">
-            </label>
+                <label>Threads <span id="threadsNote" class="note"></span>
+                    <input id="threadsIn" type="number" min="1" value="1">
+                </label>
 
-            <label>Hash (MB)
-                <select id="hashSel">
-                    <option>64</option>
-                    <option>128</option>
-                    <option selected>256</option>
-                    <option>512</option>
-                    <option>1024</option>
-                </select>
-            </label>
+                <label>Hash memory
+                    <select id="hashSel">
+                        <option value="64">64 MB</option>
+                        <option value="128">128 MB</option>
+                        <option value="256" selected>256 MB</option>
+                        <option value="512">512 MB</option>
+                        <option value="1024">1024 MB</option>
+                    </select>
+                </label>
 
-            <label>Strength: <b id="skillVal">20</b> / 20
-                <input id="skillIn" type="range" min="0" max="20" value="20">
-            </label>
-        </div>
-        <p class="hint">Strength 20 is full power. Lower it if the bot is too brutal. Changes to threads and hash apply right away.</p>
+                <label>Strength: <b id="skillVal">20</b> of 20
+                    <input id="skillIn" type="range" min="0" max="20" value="20">
+                </label>
+            </div>
+            <p class="hint">20 is full power. Lower it if the bot is too strong for you. Changes to threads, hash and strength apply to the next move.</p>
+        </details>
     </aside>
+
 </main>
 
 <script src="app.js"></script>
