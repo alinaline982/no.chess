@@ -8,21 +8,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Public+Sans:wght@400;600;700&display=swap" crossorigin="anonymous">
-    <link rel="stylesheet" href="style.css">
-    <!-- Unlocks multithreading on GitHub Pages. Must be the first script. -->
+    <link rel="stylesheet" href="../../Downloads/chess-update/style.css">
+
     <script src="coi-serviceworker.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
 <main>
 
-    <!-- ================= START SCREEN ================= -->
     <section id="startScreen" class="screen start">
         <div class="start-card">
             <h1>Chess vs Stockfish</h1>
             <p class="lede">Play against a top engine, right in your browser.</p>
 
             <button id="startBtn" class="btn primary big" disabled>Loading engine…</button>
+            <button id="freshBtn" class="btn ghost wide" hidden>Start a new game instead</button>
             <p id="startMsg" class="start-msg" aria-live="polite"></p>
 
             <div class="playas">
@@ -42,7 +42,6 @@
             <details id="otherSettings" class="other">
                 <summary><span class="dot" aria-hidden="true"></span>Other settings</summary>
 
-                <!-- This block moves to the game screen when a game starts -->
                 <div id="settingsBlock" class="settings-block">
                     <div class="fields">
                         <label>Think time per move
@@ -80,7 +79,6 @@
         </div>
     </section>
 
-    <!-- ================= GAME SCREEN ================= -->
     <section id="gameScreen" class="screen table" hidden>
 
         <div class="stage">
@@ -99,11 +97,17 @@
         </div>
 
         <aside class="desk">
+            <h2 class="desk-title">Play Stockfish</h2>
             <p id="status" class="status" aria-live="polite">Loading engine…</p>
 
-            <div class="readout">
-                <div><b id="depthVal">–</b><span>Search depth</span></div>
-                <div><b id="evalVal">–</b><span>Evaluation (White)</span></div>
+            <div id="moves" class="moves"></div>
+
+            <div class="extras">
+                <div class="readout">
+                    <div><b id="depthVal">–</b><span>Search depth</span></div>
+                    <div><b id="evalVal">–</b><span>Evaluation (White)</span></div>
+                </div>
+                <div id="gameSlot"></div>
             </div>
 
             <div class="actions">
@@ -112,18 +116,12 @@
                 <button id="newBtn" class="btn ghost">New game</button>
                 <button id="menuBtn" class="btn ghost">Main menu</button>
             </div>
-
-            <h2>Moves</h2>
-            <div id="moves" class="moves"></div>
-
-            <h2>Game settings</h2>
-            <div id="gameSlot"></div>
         </aside>
 
     </section>
 
 </main>
 
-<script src="app.js"></script>
+<script src="../../Downloads/chess-update/app.js"></script>
 </body>
 </html>
