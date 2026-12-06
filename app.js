@@ -34,6 +34,13 @@ const SETTINGS_KEY = "chess-settings";
 const GAME_KEY = "chess-game";
 const SETTING_IDS = ["timeSel", "threadsIn", "hashSel", "skillIn"];
 
+const sounds = {
+  move: new Audio("sound/chess_moving.wav"),
+  click: new Audio("sound/button.mp3"),
+  victory: new Audio("sound/victory.mp3"),
+  defeat: new Audio("sound/lose.mp3"),
+};
+
 function load(key) {
   try {
     return JSON.parse(localStorage.getItem(key));
@@ -48,8 +55,34 @@ function store(key, value) {
   } catch {}
 }
 
+Object.values(sounds).forEach((sound) => {
+  sound.preload = "auto";
+});
+
+function playSound(name) {
+  if (!$("soundToggle").checked) return;
+
+  const sound = sounds[name];
+  if (!sound) return;
+
+  try {
+    sound.currentTime = 0;
+    const playback = sound.play();
+    if (playback) playback.catch(() => {});
+  } catch {}
+}
+
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (button && !button.disabled) {
+    playSound("click");
+  }
+});
+
+
 function saveSettings() {
-  const data = { color: chosenColor, engine: engineKind };
+    const data = {color: chosenColor, engine: engineKind, sounds: $("soundToggle").checked
+    };
   SETTING_IDS.forEach((id) => {
     if (!$(id).disabled) data[id] = $(id).value;
   });
@@ -273,7 +306,9 @@ function onBestMove(e, line) {
     to: uci.slice(2, 4),
     promotion: uci[4] || undefined,
   });
-  if (m) lastMove = { from: m.from, to: m.to };
+    if (m) {lastMove = { from: m.from, to: m.to };
+      playSound("move");
+    }
   selected = null;
   targets = [];
   render(null, m ? moveAnim(m) : null);
@@ -496,6 +531,7 @@ function tryMove(from, to, animate) {
 function makeMove(from, to, promotion, animate) {
   const m = game.move({ from, to, promotion });
   if (!m) return;
+    playSound("move");
   lastMove = { from: m.from, to: m.to };
   selected = null;
   targets = [];
@@ -732,6 +768,7 @@ function showOver() {
 
   if (game.in_checkmate()) {
     const youWon = game.turn() !== playerColor;
+    playSound(youWon ? "victory" : "defeat");
     title = youWon ? "You beat " + name + "!" : name + " wins";
     sub = "By checkmate";
     if (youWon) {
@@ -1206,6 +1243,7 @@ $("engineSel").onchange = () => {
 $("skillIn").oninput = () => {
   $("skillVal").textContent = $("skillIn").value;
 };
+$("soundToggle").onchange = saveSettings;
 SETTING_IDS.forEach((id) => {
   $(id).onchange = () => {
     if (id === "threadsIn") clampThreads();
@@ -1241,6 +1279,9 @@ async function loadVersion() {
   loadVersion();
 
   const saved = load(SETTINGS_KEY) || {};
+  if (typeof saved.sounds === "boolean") {
+    $("soundToggle").checked = saved.sounds;
+  }
   if (saved.engine === "ours") saved.engine = "nova";
   SETTING_IDS.forEach((id) => {
     if (saved[id] !== undefined && !$(id).disabled) $(id).value = saved[id];
