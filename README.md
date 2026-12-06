@@ -1,22 +1,22 @@
-# [Chess vs Stockfish](https://alinaline982.github.io/no.chess/)
+# [Chess vs Engine](https://alinaline982.github.io/no.chess/)
 
-Play chess against Stockfish, one of the strongest chess engines in the world, right in your browser. No install, no account, no server. The engine runs on your own device.
-
+Play chess against **Stockfish**, one of the strongest chess engines in the world, or against **Nova**, a small engine written for this project. Everything runs in your browser. No install, no account, no server. The engines run on your own device.
 
 ## Settings
 
-| Setting | What it does |
+Play around with the settings. There's fun stuffs.
+
+## Engines
+
+| Engine | What it is |
 | --- | --- |
-| Play as | Choose White or Black. Applies on the next new game. |
-| Think time | How long the bot thinks per move. Longer means stronger. |
-| Threads | How many CPU threads the engine uses. More means stronger, and warmer fans. |
-| Hash (MB) | Memory the engine uses to remember positions. 256 is a good default. |
-| Strength | 20 is full power. Lower it if the bot is too strong for you. |
+| Stockfish | The full WebAssembly build of Stockfish. Very strong, uses more memory and can use several threads. |
+| Nova | A lightweight engine written in plain JavaScript. Starts instantly, plays at a human-friendly level, and is easy to beat at low Strength. |
 
 ## Tips
 
 - If the Threads box says multithreading is off, reload the page once.
-- If the page feels slow or your device gets hot, lower Threads and Hash, or use a shorter think time.
+- If the page feels slow or your device gets hot, lower Threads and Hash, use a shorter think time, or switch to Nova.
 - On a phone, use 1 to 2 threads and a smaller hash.
 
 ## Credits and licenses

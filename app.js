@@ -1,4 +1,7 @@
-const ENGINE_PATH = "engine/stockfish-19.js";
+const ENGINES = {
+  nova: { name: "Nova", path: "engine/nova.js" },
+  stockfish: { name: "Stockfish", path: "engine/stockfish-19.js" },
+};
 
 const game = new Chess();
 let chosenColor = "w";
@@ -8,11 +11,19 @@ let selected = null;
 let targets = [];
 let lastMove = null;
 
-let engine = null;
-let engineReady = false;
+let engineKind = "stockfish";
+let playingKind = "stockfish";
+const engines = {};
 let searching = false;
-let optionsDirty = false;
-let ignoreBest = 0;
+
+let drag = null;
+let overTimer = null;
+let overDone = false;
+let paused = false;
+
+let freeMode = false;
+let freePieces = {};
+let freeNextMine = true;
 
 const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 const FILES = "abcdefgh";
@@ -38,7 +49,7 @@ function store(key, value) {
 }
 
 function saveSettings() {
-  const data = { color: chosenColor };
+  const data = { color: chosenColor, engine: engineKind };
   SETTING_IDS.forEach((id) => {
     if (!$(id).disabled) data[id] = $(id).value;
   });
@@ -49,15 +60,20 @@ function saveGame() {
   store(GAME_KEY, game.history().length && !game.game_over() ? { pgn: game.pgn(), playerColor } : null);
 }
 
-function updateStartButtons() {
-  if (!engineReady) return;
-  const resumable = !!load(GAME_KEY);
-  $("startBtn").textContent = resumable ? "Resume game" : "Start game";
-  $("freshBtn").hidden = !resumable;
+function engineName() {
+  return ENGINES[playingKind].name;
 }
 
 function pieceImg(color, type) {
-  return '<img src="pieces/' + color + type + '.png" alt="" draggable="false">';
+  const img = document.createElement("img");
+  img.src = "pieces/" + color + type + ".png";
+  img.alt = "";
+  img.draggable = false;
+  return img;
+}
+
+function reducedMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function clampThreads() {
@@ -67,9 +83,22 @@ function clampThreads() {
   return el.value;
 }
 
+function curEngine() {
+  return engines[playingKind];
+}
+
+function curReady() {
+  const e = curEngine();
+  return !!(e && e.ready);
+}
+
 async function preload() {
+  const wasm = ENGINES.stockfish.path.replace(/\.js$/, ".wasm");
+  const show = (text) => {
+    if (engineKind === "stockfish") $("startMsg").textContent = text;
+  };
   try {
-    const res = await fetch(ENGINE_PATH.replace(/\.js$/, ".wasm"));
+    const res = await fetch(wasm);
     if (!res.ok || !res.body) return;
     const reader = res.body.getReader();
     let bytes = 0;
@@ -77,66 +106,83 @@ async function preload() {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.length;
-      $("startMsg").textContent = "Downloading engine: " + Math.round(bytes / 1e6) + " of about 99 MB";
+      show("Downloading engine: " + Math.round(bytes / 1e6) + " of about 99 MB");
     }
-    $("startMsg").textContent = "Starting engine…";
+    show("Starting engine…");
   } catch {
   }
 }
 
-async function startEngine() {
-  await preload();
+async function addEngine(kind) {
+  if (engines[kind]) return;
+  const e = { kind, worker: null, ready: false, failed: false, ignoreBest: 0, dirty: false };
+  engines[kind] = e;
+  if (kind === "stockfish") await preload();
+  spawn(e);
+}
+
+function spawn(e) {
+  let w;
   try {
-    engine = new Worker(ENGINE_PATH);
+    w = new Worker(ENGINES[e.kind].path);
   } catch (err) {
-    engineFail("Could not start the engine. Check ENGINE_PATH in app.js.");
+    engineFail(e, "Could not start the engine. Check the engine paths in app.js.");
     return;
   }
-  engine.onmessage = (e) => onEngine(String(e.data));
-  engine.onerror = () =>
-    engineFail("Engine failed to load. Check ENGINE_PATH in app.js and the engine folder.");
-  send("uci");
+  e.worker = w;
+  w.onmessage = (ev) => {
+    if (e.worker === w) onEngine(e, String(ev.data));
+  };
+  w.onerror = () => engineFail(e, "Engine failed to load. Check the engine folder.");
+  send(e, "uci");
 }
 
-function engineFail(msg) {
-  $("startMsg").textContent = msg;
-  $("startBtn").textContent = "Engine unavailable";
-  setStatus(msg);
+function engineFail(e, msg) {
+  e.failed = true;
+  if (e.kind === engineKind) $("startMsg").textContent = msg;
+  refreshStart();
+  if (e.kind === playingKind) setStatus(msg);
 }
 
-function send(cmd) {
-  if (engine) engine.postMessage(cmd);
+function send(e, cmd) {
+  if (e && e.worker) e.worker.postMessage(cmd);
 }
 
-function onEngine(line) {
+function onEngine(e, line) {
   if (line === "uciok") {
-    applyOptions();
-    send("isready");
+    applyOptions(e);
+    send(e, "isready");
   } else if (line === "readyok") {
-    if (!engineReady) {
-      engineReady = true;
-      $("startBtn").disabled = false;
-      updateStartButtons();
-      $("startMsg").textContent = "";
+    if (!e.ready) {
+      e.ready = true;
+      refreshStart();
       updateStatus();
       maybeEngineMove();
     }
   } else if (line.startsWith("info") && line.includes(" score ")) {
-    parseInfo(line);
+    if (e === curEngine()) parseInfo(line);
   } else if (line.startsWith("bestmove")) {
-    onBestMove(line);
+    onBestMove(e, line);
   }
 }
 
-function applyOptions() {
-  const isolated = window.crossOriginIsolated === true;
-  const threads = isolated ? clampThreads() : 1;
-  send("setoption name Threads value " + threads);
-  send("setoption name Hash value " + $("hashSel").value);
-  send("setoption name UCI_LimitStrength value false");
-  send("setoption name Skill Level value " + $("skillIn").value);
-  send("setoption name MultiPV value 1");
-  optionsDirty = false;
+function applyOptions(e) {
+  if (e.kind === "stockfish") {
+    const isolated = window.crossOriginIsolated === true;
+    const threads = isolated ? clampThreads() : 1;
+    send(e, "setoption name Threads value " + threads);
+    send(e, "setoption name Hash value " + $("hashSel").value);
+    send(e, "setoption name UCI_LimitStrength value false");
+    send(e, "setoption name Skill Level value " + $("skillIn").value);
+    send(e, "setoption name MultiPV value 1");
+  } else {
+    send(e, "setoption name Skill Level value " + $("skillIn").value);
+  }
+  e.dirty = false;
+}
+
+function markOptionsDirty() {
+  Object.values(engines).forEach((e) => (e.dirty = true));
 }
 
 function parseInfo(line) {
@@ -182,31 +228,39 @@ function stopThink() {
 }
 
 function maybeEngineMove() {
-  if (!engineReady || searching || game.game_over()) return;
-  if ($("gameScreen").hidden) return;
+  const e = curEngine();
+  if (!e || !e.ready || searching || game.game_over()) return;
+  if ($("gameScreen").hidden || freeMode) return;
   if (game.turn() === playerColor) return;
   searching = true;
   updateStatus();
   startThink();
-  if (optionsDirty) applyOptions();
-  send("position fen " + game.fen());
-  send("go movetime " + $("timeSel").value);
+  if (e.dirty) applyOptions(e);
+  send(e, "position fen " + game.fen());
+  send(e, "go movetime " + $("timeSel").value);
 }
 
 function stopSearch() {
-  if (searching) {
-    send("stop");
-    ignoreBest++;
-    searching = false;
-    stopThink();
+  if (!searching) return;
+  const e = curEngine();
+  if (e.kind === "nova") {
+    e.worker.terminate();
+    spawn(e);
+    applyOptions(e);
+  } else {
+    send(e, "stop");
+    e.ignoreBest++;
   }
+  searching = false;
+  stopThink();
 }
 
-function onBestMove(line) {
-  if (ignoreBest > 0) {
-    ignoreBest--;
+function onBestMove(e, line) {
+  if (e.ignoreBest > 0) {
+    e.ignoreBest--;
     return;
   }
+  if (e !== curEngine() || !searching) return;
   searching = false;
   stopThink();
   const uci = line.split(" ")[1];
@@ -222,18 +276,68 @@ function onBestMove(line) {
   if (m) lastMove = { from: m.from, to: m.to };
   selected = null;
   targets = [];
-  render();
+  render(null, m ? moveAnim(m) : null);
+  checkGameOver();
 }
 
 function orientation() {
   return (playerColor === "w") !== flipped ? "w" : "b";
 }
+function dispXY(name) {
+  const f = FILES.indexOf(name[0]);
+  const r = 8 - parseInt(name[1], 10);
+  return orientation() === "w" ? { col: f, row: r } : { col: 7 - f, row: 7 - r };
+}
 
-function render(focusSq) {
+function squareAt(x, y) {
+  const r = boardEl.getBoundingClientRect();
+  if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return null;
+  const col = Math.floor(((x - r.left) / r.width) * 8);
+  const row = Math.floor(((y - r.top) / r.height) * 8);
   const o = orientation();
-  const grid = game.board();
-  const inCheckSq = game.in_check() ? findKing(game.turn()) : null;
-  const myTurn = !searching && !game.game_over() && game.turn() === playerColor;
+  const f = o === "w" ? col : 7 - col;
+  const rk = o === "w" ? row : 7 - row;
+  return FILES[f] + (8 - rk);
+}
+
+function moveAnim(m) {
+  const list = [{ from: m.from, to: m.to }];
+  if (m.flags.includes("k") || m.flags.includes("q")) {
+    const rank = m.color === "w" ? "1" : "8";
+    list.push(
+      m.flags.includes("k") ? { from: "h" + rank, to: "f" + rank } : { from: "a" + rank, to: "d" + rank }
+    );
+  }
+  return list;
+}
+
+function animateMoves(list) {
+  if (reducedMotion()) return;
+  list.forEach(({ from, to }) => {
+    const sq = boardEl.querySelector('[data-sq="' + to + '"]');
+    const el = sq && sq.querySelector(".piece");
+    if (!el) return;
+    const a = dispXY(from);
+    const b = dispXY(to);
+    const dx = a.col - b.col;
+    const dy = a.row - b.row;
+    const dur = Math.min(320, 130 + 40 * Math.hypot(dx, dy));
+    sq.style.zIndex = "3";
+    const anim = el.animate(
+      [{ transform: "translate(" + dx * 100 + "%, " + dy * 100 + "%)" }, { transform: "translate(0, 0)" }],
+      { duration: dur, easing: "cubic-bezier(0.25, 0.8, 0.3, 1)" }
+    );
+    const done = () => (sq.style.zIndex = "");
+    anim.onfinish = done;
+    anim.oncancel = done;
+  });
+}
+
+function render(focusSq, anim) {
+  const o = orientation();
+  const grid = freeMode ? freeGrid() : game.board();
+  const inCheckSq = !freeMode && game.in_check() ? findKing(game.turn()) : null;
+  const myTurn = freeMode || (!searching && !game.game_over() && game.turn() === playerColor);
   boardEl.innerHTML = "";
 
   for (let row = 0; row < 8; row++) {
@@ -251,52 +355,60 @@ function render(focusSq) {
         name + (piece ? ", " + (piece.color === "w" ? "white " : "black ") + NAMES[piece.type] : ", empty")
       );
 
-      if (lastMove && (name === lastMove.from || name === lastMove.to)) sq.classList.add("last");
+      if (!freeMode && lastMove && (name === lastMove.from || name === lastMove.to)) sq.classList.add("last");
       if (name === selected) sq.classList.add("sel");
       if (name === inCheckSq) sq.classList.add("check");
-      if (targets.includes(name)) {
+      if (!freeMode && targets.includes(name)) {
         sq.classList.add("target");
         if (piece) sq.classList.add("has-piece");
       }
 
-      const playable = myTurn && ((piece && piece.color === playerColor) || targets.includes(name));
-      if (playable) {
+      const mine = freeMode ? !!piece : piece && piece.color === playerColor;
+      if (myTurn && (mine || canTarget(name, false))) {
         sq.tabIndex = 0;
         sq.setAttribute("role", "button");
       }
+      if (myTurn && mine) sq.classList.add("playable");
 
       if (col === 0) sq.appendChild(coord("rank", String(8 - r)));
       if (row === 7) sq.appendChild(coord("file", FILES[f]));
 
       if (piece) {
         const p = document.createElement("span");
-        p.className = "piece " + piece.color;
-        p.innerHTML = pieceImg(piece.color, piece.type);
+        p.className = "piece";
+        p.appendChild(pieceImg(piece.color, piece.type));
         sq.appendChild(p);
+        if (freeMode) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "del";
+          del.setAttribute(
+            "aria-label",
+            "Remove " + (piece.color === "w" ? "white " : "black ") + NAMES[piece.type] + " on " + name
+          );
+          del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"/></svg>';
+          sq.appendChild(del);
+        }
       }
 
-      sq.addEventListener("click", () => onSquare(name, false));
-      sq.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSquare(name, true);
-        }
-      });
       boardEl.appendChild(sq);
     }
   }
 
   const top = $("topTag");
   const bottom = $("bottomTag");
-  top.textContent = o === playerColor ? "Stockfish" : "You";
-  bottom.textContent = o === playerColor ? "You" : "Stockfish";
+  top.querySelector(".name").textContent = o === playerColor ? engineName() : "You";
+  bottom.querySelector(".name").textContent = o === playerColor ? "You" : engineName();
   top.dataset.side = o === "w" ? "b" : "w";
   bottom.dataset.side = o;
   $("evalBar").classList.toggle("flipped", o === "b");
+  $("resultBtn").hidden = freeMode || !game.game_over();
 
   renderMoves();
   updateStatus();
   if (!$("gameScreen").hidden) saveGame();
+
+  if (anim) animateMoves(anim);
 
   if (focusSq) {
     const el = boardEl.querySelector('[data-sq="' + focusSq + '"]');
@@ -341,25 +453,28 @@ function renderMoves() {
   el.scrollTop = el.scrollHeight;
 }
 
+function canPlay() {
+  if (freeMode) return true;
+  return curReady() && !searching && !game.game_over() && game.turn() === playerColor;
+}
+
+function movesFrom(name) {
+  return game.moves({ square: name, verbose: true }).map((m) => m.to);
+}
+
 function onSquare(name, viaKeyboard) {
-  if (!engineReady || searching || game.game_over()) return;
-  if (game.turn() !== playerColor) return;
+  if (!canPlay()) return;
   hidePromo();
 
-  if (selected && targets.includes(name)) {
-    const moves = game.moves({ square: selected, verbose: true }).filter((m) => m.to === name);
-    if (moves.some((m) => m.flags.includes("p"))) {
-      showPromo(selected, name);
-    } else {
-      makeMove(selected, name);
-    }
+  if (selected && canTarget(name, false)) {
+    tryMove(selected, name, true);
     return;
   }
 
-  const piece = game.get(name);
-  if (piece && piece.color === playerColor) {
+  const piece = pieceAt(name);
+  if (piece && (freeMode || piece.color === playerColor)) {
     selected = name;
-    targets = game.moves({ square: name, verbose: true }).map((m) => m.to);
+    targets = freeMode ? [] : movesFrom(name);
   } else {
     selected = null;
     targets = [];
@@ -367,26 +482,200 @@ function onSquare(name, viaKeyboard) {
   render(viaKeyboard ? name : null);
 }
 
-function makeMove(from, to, promotion) {
+function tryMove(from, to, animate) {
+  if (freeMode) {
+    freeMove(from, to, animate);
+    return;
+  }
+  const found = game.moves({ square: from, verbose: true }).filter((m) => m.to === to);
+  if (!found.length) return;
+  if (found.some((m) => m.flags.includes("p"))) showPromo(from, to, animate);
+  else makeMove(from, to, undefined, animate);
+}
+
+function makeMove(from, to, promotion, animate) {
   const m = game.move({ from, to, promotion });
   if (!m) return;
   lastMove = { from: m.from, to: m.to };
   selected = null;
   targets = [];
-  render();
+  render(null, animate ? moveAnim(m) : moveAnim(m).slice(1));
+  checkGameOver();
   maybeEngineMove();
 }
 
-function showPromo(from, to) {
+boardEl.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const delBtn = e.target.closest && e.target.closest(".del");
+  if (delBtn) {
+    e.preventDefault();
+    removePiece(delBtn.parentElement.dataset.sq);
+    return;
+  }
+  if (drag || !canPlay()) return;
+  const name = squareAt(e.clientX, e.clientY);
+  if (!name) return;
+  hidePromo();
+
+  if (selected && canTarget(name, false)) {
+    e.preventDefault();
+    tryMove(selected, name, true);
+    return;
+  }
+
+  const piece = pieceAt(name);
+  if (piece && (freeMode || piece.color === playerColor)) {
+    e.preventDefault();
+    selected = name;
+    targets = freeMode ? [] : movesFrom(name);
+    drag = { id: e.pointerId, from: name, piece, x0: e.clientX, y0: e.clientY, active: false };
+    try {
+      boardEl.setPointerCapture(e.pointerId);
+    } catch {}
+    render();
+  } else {
+    selected = null;
+    targets = [];
+    render();
+  }
+});
+
+boardEl.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.active) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    startDrag();
+    if (!drag) return;
+  }
+  moveGhost(e.clientX, e.clientY);
+});
+
+boardEl.addEventListener("pointerup", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.active) return;
+  boardEl.classList.remove("dragging");
+  setHover(d, null);
+  const to = squareAt(e.clientX, e.clientY);
+  if (to && canTarget(to, true)) {
+    d.ghost.remove();
+    const fromEl = boardEl.querySelector('[data-sq="' + d.from + '"]');
+    if (fromEl) fromEl.classList.remove("dragging-from");
+    tryMove(d.from, to, false);
+  } else {
+    snapBack(d);
+  }
+});
+
+function cancelDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.active) return;
+  boardEl.classList.remove("dragging");
+  setHover(d, null);
+  snapBack(d);
+}
+boardEl.addEventListener("pointercancel", cancelDrag);
+boardEl.addEventListener("lostpointercapture", cancelDrag);
+
+boardEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.target.closest && e.target.closest(".del")) return;
+  const sq = e.target.closest && e.target.closest(".sq");
+  if (!sq) return;
+  e.preventDefault();
+  onSquare(sq.dataset.sq, true);
+});
+
+boardEl.addEventListener("click", (e) => {
+  if (e.detail !== 0) return;
+  const del = e.target.closest && e.target.closest(".del");
+  if (del) {
+    removePiece(del.parentElement.dataset.sq);
+    return;
+  }
+  const sq = e.target.closest && e.target.closest(".sq");
+  if (sq) onSquare(sq.dataset.sq, true);
+});
+
+function startDrag() {
+  const d = drag;
+  const fromEl = boardEl.querySelector('[data-sq="' + d.from + '"]');
+  const pieceEl = fromEl && fromEl.querySelector(".piece");
+  if (!pieceEl) {
+    drag = null;
+    return;
+  }
+  const size = fromEl.getBoundingClientRect().width;
+  const ghost = document.createElement("div");
+  ghost.className = "piece drag-ghost";
+  ghost.appendChild(pieceImg(d.piece.color, d.piece.type));
+  ghost.style.width = size + "px";
+  ghost.style.height = size + "px";
+  document.body.appendChild(ghost);
+  fromEl.classList.add("dragging-from");
+  boardEl.classList.add("dragging");
+  d.ghost = ghost;
+  d.size = size;
+  d.hover = null;
+  d.active = true;
+}
+
+function moveGhost(x, y) {
+  const d = drag;
+  d.ghost.style.transform = "translate(" + (x - d.size / 2) + "px, " + (y - d.size / 2) + "px) scale(1.1)";
+  const sq = squareAt(x, y);
+  setHover(d, sq && canTarget(sq, true) ? sq : null);
+}
+
+function setHover(d, sq) {
+  if (d.hover === sq) return;
+  if (d.hover) {
+    const old = boardEl.querySelector('[data-sq="' + d.hover + '"]');
+    if (old) old.classList.remove("hover");
+  }
+  if (sq) {
+    const el = boardEl.querySelector('[data-sq="' + sq + '"]');
+    if (el) el.classList.add("hover");
+  }
+  d.hover = sq;
+}
+
+function snapBack(d) {
+  const fromEl = boardEl.querySelector('[data-sq="' + d.from + '"]');
+  const ghost = d.ghost;
+  const done = () => {
+    ghost.remove();
+    if (fromEl) fromEl.classList.remove("dragging-from");
+  };
+  if (!fromEl || reducedMotion()) {
+    done();
+    return;
+  }
+  const r = fromEl.getBoundingClientRect();
+  const anim = ghost.animate(
+    [{ transform: ghost.style.transform }, { transform: "translate(" + r.left + "px, " + r.top + "px) scale(1)" }],
+    { duration: 160, easing: "ease-out" }
+  );
+  anim.onfinish = done;
+  anim.oncancel = done;
+}
+
+function showPromo(from, to, animate) {
   const box = $("promo");
   box.innerHTML = "";
   ["q", "r", "b", "n"].forEach((t) => {
     const btn = document.createElement("button");
-    btn.innerHTML = pieceImg(playerColor, t);
+    const p = document.createElement("span");
+    p.className = "piece";
+    p.appendChild(pieceImg(playerColor, t));
+    btn.appendChild(p);
     btn.setAttribute("aria-label", "Promote to " + NAMES[t]);
     btn.onclick = () => {
       hidePromo();
-      makeMove(from, to, t);
+      makeMove(from, to, t, animate);
     };
     box.appendChild(btn);
   });
@@ -403,9 +692,14 @@ function setStatus(t) {
 }
 
 function updateStatus() {
-  if (!engineReady) return;
+  if (freeMode) {
+    setStatus("Free move: drag pieces anywhere. Tap the icon again to finish.");
+    return;
+  }
+  if (!curReady()) return;
+  const name = engineName();
   if (game.in_checkmate()) {
-    setStatus(game.turn() === playerColor ? "Checkmate. Stockfish wins." : "Checkmate. You win!");
+    setStatus(game.turn() === playerColor ? "Checkmate. " + name + " wins." : "Checkmate. You win!");
   } else if (game.in_stalemate()) {
     setStatus("Draw by stalemate.");
   } else if (game.insufficient_material()) {
@@ -415,34 +709,107 @@ function updateStatus() {
   } else if (game.in_draw()) {
     setStatus("Draw.");
   } else if (searching) {
-    setStatus("Stockfish is thinking…");
+    setStatus(name + " is thinking…");
   } else {
     setStatus(game.in_check() ? "Your move. You are in check." : "Your move.");
   }
 }
 
+function checkGameOver() {
+  clearTimeout(overTimer);
+  if (!game.game_over() || overDone || $("gameScreen").hidden) return;
+  overTimer = setTimeout(showOver, reducedMotion() ? 200 : 700);
+}
+
+function showOver() {
+  if (!game.game_over() || overDone || $("gameScreen").hidden) return;
+  overDone = true;
+  const name = engineName();
+  const icon = $("overIcon");
+  icon.className = "over-icon";
+  icon.textContent = "";
+  let title, sub;
+
+  if (game.in_checkmate()) {
+    const youWon = game.turn() !== playerColor;
+    title = youWon ? "You beat " + name + "!" : name + " wins";
+    sub = "By checkmate";
+    if (youWon) {
+      icon.textContent = "🏆";
+    } else {
+      icon.appendChild(pieceImg(playerColor === "w" ? "b" : "w", "k"));
+    }
+  } else {
+    title = "It's a draw";
+    sub = game.in_stalemate()
+      ? "By stalemate"
+      : game.insufficient_material()
+      ? "By insufficient material"
+      : game.in_threefold_repetition()
+      ? "By repetition"
+      : "By the fifty-move rule";
+    icon.textContent = "½";
+  }
+
+  $("overTitle").textContent = title;
+  $("overSub").textContent = sub;
+  if (!$("overDialog").open) $("overDialog").showModal();
+  $("overRematch").focus();
+}
+
+function closeOver() {
+  clearTimeout(overTimer);
+  if ($("overDialog").open) $("overDialog").close();
+}
+
+function refreshStart() {
+  const e = engines[engineKind];
+  const ready = !!(e && e.ready);
+  $("startBtn").disabled = !ready;
+  if (!ready) {
+    $("startBtn").textContent = e && e.failed ? "Engine unavailable" : "Loading engine…";
+    $("freshBtn").hidden = true;
+    return;
+  }
+  const resumable = paused || !!load(GAME_KEY);
+  $("startBtn").textContent = resumable ? "Resume game" : "Start game";
+  $("freshBtn").hidden = !resumable;
+  $("startMsg").textContent = "";
+}
+
 function showGameScreen() {
-  $("gameSlot").appendChild($("settingsBlock"));
+  $("deskTitle").textContent = "Play " + engineName();
+  paused = false;
+  $("startScreen").classList.remove("paused");
   $("startScreen").hidden = true;
+  $("gameScreen").inert = false;
   $("gameScreen").hidden = false;
   window.scrollTo(0, 0);
 }
 
 function showStartScreen() {
+  leaveFree();
   stopSearch();
   hidePromo();
-  $("otherSettings").appendChild($("settingsBlock"));
+  closeOver();
+  paused = false;
+  $("startScreen").classList.remove("paused");
+  $("gameScreen").inert = false;
   $("gameScreen").hidden = true;
   $("startScreen").hidden = false;
-  updateStartButtons();
+  refreshStart();
   window.scrollTo(0, 0);
 }
 
 function startGame() {
-  if (!engineReady) return;
+  const e = engines[engineKind];
+  if (!e || !e.ready) return;
+  playingKind = engineKind;
   const saved = load(GAME_KEY);
   if (saved && game.load_pgn(saved.pgn)) {
     stopSearch();
+    closeOver();
+    overDone = false;
     playerColor = saved.playerColor;
     flipped = false;
     selected = null;
@@ -451,7 +818,7 @@ function startGame() {
     lastMove = h.length ? { from: h[h.length - 1].from, to: h[h.length - 1].to } : null;
     resetReadout();
     showGameScreen();
-    if (optionsDirty) applyOptions();
+    if (e.dirty) applyOptions(e);
     render();
     maybeEngineMove();
   } else {
@@ -460,31 +827,265 @@ function startGame() {
 }
 
 function startFresh() {
-  if (!engineReady) return;
+  const e = engines[engineKind];
+  if (!e || !e.ready) return;
+  playingKind = engineKind;
   playerColor = chosenColor;
   showGameScreen();
-  if (optionsDirty) applyOptions();
+  if (e.dirty) applyOptions(e);
   newGame();
 }
 
 function newGame() {
+  leaveFree();
   stopSearch();
   hidePromo();
+  closeOver();
+  overDone = false;
   game.reset();
   flipped = false;
   selected = null;
   targets = [];
   lastMove = null;
   resetReadout();
-  send("ucinewgame");
-  send("isready");
+  const e = curEngine();
+  send(e, "ucinewgame");
+  send(e, "isready");
   render();
   maybeEngineMove();
 }
 
+function pieceAt(name) {
+  return freeMode ? freePieces[name] || null : game.get(name);
+}
+
+function canTarget(name, drop) {
+  if (freeMode) return !!selected && name !== selected && (drop || !freePieces[name]);
+  return targets.includes(name);
+}
+
+function freeGrid() {
+  const g = [];
+  for (let r = 0; r < 8; r++) {
+    const row = [];
+    for (let f = 0; f < 8; f++) row.push(freePieces[FILES[f] + (8 - r)] || null);
+    g.push(row);
+  }
+  return g;
+}
+
+function setFreeUI() {
+  $("moveBtn").classList.toggle("on", freeMode);
+  $("moveBtn").setAttribute("aria-pressed", String(freeMode));
+  $("undoBtn").disabled = freeMode;
+  $("topAdd").hidden = !freeMode;
+  $("bottomAdd").hidden = !freeMode;
+}
+
+function enterFree() {
+  if (freeMode || $("gameScreen").hidden) return;
+  stopSearch();
+  hidePromo();
+  closeOver();
+  freePieces = {};
+  game.board().forEach((row, r) =>
+    row.forEach((p, f) => {
+      if (p) freePieces[FILES[f] + (8 - r)] = { type: p.type, color: p.color };
+    })
+  );
+  freeNextMine = game.turn() === playerColor;
+  freeMode = true;
+  selected = null;
+  targets = [];
+  setFreeUI();
+  render();
+}
+
+function leaveFree() {
+  freeMode = false;
+  freePieces = {};
+  closePick();
+  if ($("freeDialog").open) $("freeDialog").close();
+  setFreeUI();
+}
+
+function freeMove(from, to, animate) {
+  const p = freePieces[from];
+  if (!p || from === to) return;
+  freePieces[to] = p;
+  delete freePieces[from];
+  selected = null;
+  render(null, animate ? [{ from, to }] : null);
+}
+
+function removePiece(name) {
+  if (!freeMode || !freePieces[name]) return;
+  delete freePieces[name];
+  if (selected === name) selected = null;
+  render();
+}
+
+function addPiece(color, type) {
+  let best = null;
+  let bestD = Infinity;
+  for (let f = 0; f < 8; f++) {
+    for (let r = 1; r <= 8; r++) {
+      const name = FILES[f] + r;
+      if (freePieces[name]) continue;
+      const d = Math.hypot(f - 3.5, r - 4.5);
+      if (d < bestD) {
+        bestD = d;
+        best = name;
+      }
+    }
+  }
+  if (!best) return;
+  freePieces[best] = { type, color };
+  selected = best;
+  render();
+}
+
+function closePick() {
+  document.querySelectorAll(".pick").forEach((p) => (p.hidden = true));
+  document.querySelectorAll(".add-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+
+function togglePick(tag) {
+  const pick = tag.querySelector(".pick");
+  if (!pick.hidden) {
+    closePick();
+    return;
+  }
+  closePick();
+  const color = tag.dataset.side;
+  pick.innerHTML = "";
+  ["q", "r", "b", "n", "p", "k"].forEach((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pick-item " + (i % 2 === 0 ? "light" : "dark");
+    b.setAttribute("aria-label", "Add " + (color === "w" ? "white " : "black ") + NAMES[t]);
+    b.appendChild(pieceImg(color, t));
+    b.onclick = () => {
+      closePick();
+      addPiece(color, t);
+    };
+    pick.appendChild(b);
+  });
+  pick.hidden = false;
+  tag.querySelector(".add-btn").setAttribute("aria-expanded", "true");
+  pick.firstChild.focus();
+}
+
+function buildFen(turn) {
+  const rows = [];
+  for (let rank = 8; rank >= 1; rank--) {
+    let row = "";
+    let empty = 0;
+    for (let f = 0; f < 8; f++) {
+      const p = freePieces[FILES[f] + rank];
+      if (!p) {
+        empty++;
+        continue;
+      }
+      if (empty) {
+        row += empty;
+        empty = 0;
+      }
+      row += p.color === "w" ? p.type.toUpperCase() : p.type;
+    }
+    if (empty) row += empty;
+    rows.push(row);
+  }
+  const at = (sq, c, t) => {
+    const p = freePieces[sq];
+    return !!p && p.color === c && p.type === t;
+  };
+  let cs = "";
+  if (at("e1", "w", "k") && at("h1", "w", "r")) cs += "K";
+  if (at("e1", "w", "k") && at("a1", "w", "r")) cs += "Q";
+  if (at("e8", "b", "k") && at("h8", "b", "r")) cs += "k";
+  if (at("e8", "b", "k") && at("a8", "b", "r")) cs += "q";
+  return rows.join("/") + " " + turn + " " + (cs || "-") + " - 0 1";
+}
+
+function validateFree(turn) {
+  const all = Object.keys(freePieces).map((k) => freePieces[k]);
+  const count = (c, t) => all.filter((p) => p.color === c && p.type === t).length;
+  if (count("w", "k") !== 1 || count("b", "k") !== 1) return "Each side needs exactly one king.";
+  const badPawn = Object.keys(freePieces).some(
+    (sq) => freePieces[sq].type === "p" && (sq[1] === "1" || sq[1] === "8")
+  );
+  if (badPawn) return "Pawns can't sit on the first or last rank.";
+  const other = turn === "w" ? "b" : "w";
+  const t = new Chess();
+  if (!t.load(buildFen(other))) return "That position isn't valid.";
+  if (t.in_check()) return "The side that isn't moving can't be in check.";
+  return "";
+}
+
+function openFreeDialog() {
+  closePick();
+  $("freeErr").textContent = "";
+  $("freeEngLabel").textContent = engineName();
+  document.querySelector('input[name="freeNext"][value="' + (freeNextMine ? "me" : "engine") + '"]').checked = true;
+  $("freeDialog").showModal();
+}
+
+function saveFree() {
+  const next = document.querySelector('input[name="freeNext"]:checked').value;
+  const turn = next === "me" ? playerColor : playerColor === "w" ? "b" : "w";
+  const err = validateFree(turn);
+  if (err) {
+    $("freeErr").textContent = err;
+    return;
+  }
+  if (!game.load(buildFen(turn))) {
+    $("freeErr").textContent = "That position isn't valid.";
+    return;
+  }
+  leaveFree();
+  lastMove = null;
+  selected = null;
+  targets = [];
+  overDone = false;
+  resetReadout();
+  const e = curEngine();
+  send(e, "ucinewgame");
+  send(e, "isready");
+  render();
+  checkGameOver();
+  maybeEngineMove();
+}
+
+function discardFree() {
+  leaveFree();
+  selected = null;
+  targets = [];
+  render();
+  maybeEngineMove();
+}
+
+$("moveBtn").onclick = () => (freeMode ? openFreeDialog() : enterFree());
+$("topAdd").onclick = () => togglePick($("topTag"));
+$("bottomAdd").onclick = () => togglePick($("bottomTag"));
+$("freeSave").onclick = saveFree;
+$("freeDiscard").onclick = discardFree;
+$("freeClose").onclick = () => $("freeDialog").close();
+$("freeDialog").addEventListener("click", (e) => {
+  if (e.target === $("freeDialog")) $("freeDialog").close();
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!(e.target.closest && e.target.closest(".side-tag"))) closePick();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePick();
+});
+
 function undo() {
   stopSearch();
   hidePromo();
+  closeOver();
+  overDone = false;
   game.undo();
   if (game.turn() !== playerColor && game.history().length) game.undo();
   const h = game.history({ verbose: true });
@@ -495,16 +1096,86 @@ function undo() {
   maybeEngineMove();
 }
 
-$("startBtn").onclick = startGame;
+function pauseGame() {
+  paused = true;
+  $("gameScreen").inert = true;
+  $("startScreen").classList.add("paused");
+  $("startScreen").hidden = false;
+  refreshStart();
+  $("startBtn").focus();
+}
+
+function resumeGame() {
+  const e = engines[engineKind];
+  if (!paused || !e || !e.ready) return;
+  paused = false;
+  $("startScreen").classList.remove("paused");
+  $("startScreen").hidden = true;
+  $("gameScreen").inert = false;
+  if (engineKind !== playingKind) {
+    stopSearch();
+    playingKind = engineKind;
+    $("deskTitle").textContent = "Play " + engineName();
+    if (e.dirty) applyOptions(e);
+  }
+  render();
+  maybeEngineMove();
+}
+
+function endGame() {
+  stopSearch();
+  game.reset();
+  selected = null;
+  targets = [];
+  lastMove = null;
+  store(GAME_KEY, null);
+  showStartScreen();
+}
+
+$("startBtn").onclick = () => (paused ? resumeGame() : startGame());
 $("freshBtn").onclick = startFresh;
-$("newBtn").onclick = newGame;
+$("homeBtn").onclick = endGame;
+$("pauseBtn").onclick = pauseGame;
 $("undoBtn").onclick = undo;
-$("menuBtn").onclick = showStartScreen;
 $("flipBtn").onclick = () => {
   flipped = !flipped;
   render();
 };
 
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && paused && !$("settingsDialog").open) resumeGame();
+});
+
+const settingsDlg = $("settingsDialog");
+const overDlg = $("overDialog");
+
+function openSettings() {
+  $("settingsBlock").dataset.engine = $("gameScreen").hidden ? engineKind : playingKind;
+  settingsDlg.showModal();
+}
+$("gearStart").onclick = openSettings;
+$("gearGame").onclick = openSettings;
+$("settingsClose").onclick = () => settingsDlg.close();
+
+[settingsDlg, overDlg].forEach((dlg) => {
+  dlg.addEventListener("click", (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+});
+
+$("overClose").onclick = closeOver;
+$("overNew").onclick = () => {
+  closeOver();
+  newGame();
+};
+$("resultBtn").onclick = () => {
+  overDone = false;
+  showOver();
+};
+$("overRematch").onclick = () => {
+  playerColor = playerColor === "w" ? "b" : "w";
+  newGame();
+};
 const tiles = Array.from(document.querySelectorAll(".tile"));
 function pickColor(color) {
   chosenColor = color;
@@ -523,16 +1194,34 @@ tiles.forEach((t) => {
   };
 });
 
+$("engineSel").onchange = () => {
+  engineKind = $("engineSel").value;
+  $("startMsg").textContent = "";
+  addEngine(engineKind);
+  refreshStart();
+  saveSettings();
+};
+
 $("skillIn").oninput = () => {
   $("skillVal").textContent = $("skillIn").value;
 };
 SETTING_IDS.forEach((id) => {
   $(id).onchange = () => {
     if (id === "threadsIn") clampThreads();
-    if (id !== "timeSel") optionsDirty = true;
+    if (id !== "timeSel") markOptionsDirty();
     saveSettings();
   };
 });
+
+async function loadVersion() {
+  try {
+    const res = await fetch("version.json", { cache: "no-store" });
+    const v = (await res.json()).version;
+    if (!v) return;
+    $("appVersion").textContent = "Version " + v;
+    $("startVersion").textContent = "v" + v;
+  } catch {}
+}
 
 (function init() {
   const cores = navigator.hardwareConcurrency || 2;
@@ -548,14 +1237,22 @@ SETTING_IDS.forEach((id) => {
     $("threadsNote").textContent = "(multithreading is off: reload once)";
   }
 
+  loadVersion();
+
   const saved = load(SETTINGS_KEY) || {};
+  if (saved.engine === "ours") saved.engine = "nova";
   SETTING_IDS.forEach((id) => {
     if (saved[id] !== undefined && !$(id).disabled) $(id).value = saved[id];
   });
   clampThreads();
   $("skillVal").textContent = $("skillIn").value;
   if (saved.color === "b" || saved.color === "w") pickColor(saved.color);
+  if (ENGINES[saved.engine]) {
+    engineKind = saved.engine;
+    $("engineSel").value = engineKind;
+  }
+  playingKind = engineKind;
 
   render();
-  startEngine();
+  addEngine(engineKind);
 })();
