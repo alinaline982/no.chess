@@ -677,3 +677,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 
 .start-version { margin: 22px 0 0; color: var(--muted); font-size: 0.78rem; text-align: center; }
 .version:empty, .start-version:empty { display: none; }
+
+.pick { box-shadow: 0 0 0 2px var(--accent), 0 10px 28px rgba(0, 0, 0, 0.6); }
+.pick[data-color="w"] .pick-item.light { background: #6a6560; }
+.pick[data-color="w"] .pick-item.dark { background: #57534f; }
+.pick[data-color="b"] .pick-item.light { background: #e6e3dc; }
+.pick[data-color="b"] .pick-item.dark { background: #cfcac1; }

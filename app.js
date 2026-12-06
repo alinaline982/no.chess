@@ -959,6 +959,7 @@ function togglePick(tag) {
   closePick();
   const color = tag.dataset.side;
   pick.innerHTML = "";
+  pick.dataset.color = color;
   ["q", "r", "b", "n", "p", "k"].forEach((t, i) => {
     const b = document.createElement("button");
     b.type = "button";
