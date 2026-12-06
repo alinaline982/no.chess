@@ -17,39 +17,110 @@
 <main>
 
     <section id="startScreen" class="screen start">
-        <div class="start-card">
-            <button id="gearStart" class="icon-btn card-gear" type="button" aria-label="Settings" title="Settings">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg>
-            </button>
+        <div id="startCard" class="start-card" data-pane="main">
+            <div id="cardView" class="viewport">
+                <div class="panes">
 
-            <h1>Chess: You vs Engine</h1>
-            <p class="lede">Play against engines, right in your browser.</p>
+                    <div id="paneMain" class="pane" role="region" aria-label="You vs Engine">
+                        <button id="gearStart" class="icon-btn card-left" type="button" aria-label="Settings" title="Settings">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg>
+                        </button>
+                        <button id="toEve" class="icon-btn card-right nav-btn" type="button" aria-label="Engine vs Engine" title="Engine vs Engine">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg>
+                        </button>
 
-            <label class="engine-pick">Engine
-                <select id="engineSel">
-                    <option value="nova">Nova</option>
-                    <option value="stockfish" selected>Stockfish</option>
-                </select>
-            </label>
+                        <h1>Chess: You vs Engine</h1>
+                        <p class="lede">Play against engines, right in your browser.</p>
 
-            <button id="startBtn" class="btn primary big" disabled>Loading engine…</button>
-            <button id="freshBtn" class="btn ghost wide" hidden>Start a new game instead</button>
-            <p id="startMsg" class="start-msg" aria-live="polite"></p>
+                        <label class="engine-pick">Engine
+                            <select id="engineSel">
+                                <option value="nova">Nova</option>
+                                <option value="stockfish" selected>Stockfish</option>
+                            </select>
+                        </label>
 
-            <div class="playas">
-                <span id="playasLabel" class="group-label">Play as</span>
-                <div class="tiles" role="radiogroup" aria-labelledby="playasLabel">
-                    <button type="button" class="tile" role="radio" aria-checked="true" data-color="w">
-                        <span class="tile-king" aria-hidden="true"><img src="pieces/wk.png" alt="" draggable="false"></span>
-                        <span class="tile-label">White</span>
-                    </button>
-                    <button type="button" class="tile" role="radio" aria-checked="false" data-color="b">
-                        <span class="tile-king" aria-hidden="true"><img src="pieces/bk.png" alt="" draggable="false"></span>
-                        <span class="tile-label">Black</span>
-                    </button>
+                        <button id="startBtn" class="btn primary big" disabled>Loading engine…</button>
+                        <button id="freshBtn" class="btn ghost wide" hidden>Start a new game instead</button>
+                        <p id="startMsg" class="start-msg" aria-live="polite"></p>
+
+                        <div class="playas">
+                            <span id="playasLabel" class="group-label">Play as</span>
+                            <div class="tiles" role="radiogroup" aria-labelledby="playasLabel">
+                                <button type="button" class="tile" role="radio" aria-checked="true" data-color="w">
+                                    <span class="tile-king" aria-hidden="true"><img src="pieces/wk.png" alt="" draggable="false"></span>
+                                    <span class="tile-label">White</span>
+                                </button>
+                                <button type="button" class="tile" role="radio" aria-checked="false" data-color="b">
+                                    <span class="tile-king" aria-hidden="true"><img src="pieces/bk.png" alt="" draggable="false"></span>
+                                    <span class="tile-label">Black</span>
+                                </button>
+                            </div>
+                        </div>
+                        <p id="startVersion" class="start-version"></p>
+                    </div>
+
+                    <div id="paneEve" class="pane" role="region" aria-label="Engine vs Engine" inert>
+                        <button id="toMain" class="icon-btn card-left nav-btn" type="button" aria-label="Back to You vs Engine" title="Back">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>
+                        </button>
+                        <button id="gearEve" class="icon-btn card-right" type="button" aria-label="Settings" title="Settings">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg>
+                        </button>
+
+                        <h1>Chess: Engine vs Engine</h1>
+                        <p class="lede">Watch two engines play each other.</p>
+
+                        <div class="fields eve-fields">
+                            <label>Match-up
+                                <select id="matchSel">
+                                    <option value="sf-sf" selected>Stockfish vs Stockfish</option>
+                                    <option value="nova-sf">Nova vs Stockfish</option>
+                                    <option value="nova-nova">Nova vs Nova</option>
+                                </select>
+                            </label>
+
+                            <div class="eve-sides">
+                                <label>White
+                                    <select id="whiteSel">
+                                        <option value="nova">Nova</option>
+                                        <option value="stockfish" selected>Stockfish</option>
+                                    </select>
+                                </label>
+                                <label>Black
+                                    <select id="blackSel">
+                                        <option value="nova">Nova</option>
+                                        <option value="stockfish" selected>Stockfish</option>
+                                    </select>
+                                </label>
+                            </div>
+
+                            <label class="range">White (<span id="eveNameW">Stockfish</span>) strength: <b id="eveSkillValW">20</b> of 20
+                                <input id="eveSkillW" type="range" min="0" max="20" value="20">
+                            </label>
+                            <label class="range">Black (<span id="eveNameB">Stockfish</span>) strength: <b id="eveSkillValB">20</b> of 20
+                                <input id="eveSkillB" type="range" min="0" max="20" value="20">
+                            </label>
+
+                            <label>Think time per move (both engines)
+                                <select id="eveTime">
+                                    <option value="1000">1 second</option>
+                                    <option value="3000" selected>3 seconds</option>
+                                    <option value="5000">5 seconds</option>
+                                    <option value="10000">10 seconds</option>
+                                    <option value="30000">30 seconds</option>
+                                    <option value="60000">60 seconds</option>
+                                </select>
+                            </label>
+                        </div>
+                        <p class="hint">Changing White or Black fills in the other side automatically. Threads and Hash are in Settings; two Stockfish engines share the threads and each gets its own Hash.</p>
+
+                        <button id="eveStartBtn" class="btn primary big" disabled>Loading engines…</button>
+                        <button id="eveFreshBtn" class="btn ghost wide" hidden>Start a new match instead</button>
+                        <p id="eveMsg" class="start-msg" aria-live="polite"></p>
+                    </div>
+
                 </div>
             </div>
-            <p id="startVersion" class="start-version"></p>
         </div>
     </section>
 
@@ -133,9 +204,9 @@
             </button>
         </div>
 
-        <div id="settingsBlock" class="settings-block" data-engine="stockfish">
+        <div id="settingsBlock" class="settings-block" data-engine="stockfish" data-mode="pve">
             <div class="fields">
-                <label>Think time per move
+                <label class="pve-only">Think time per move
                     <select id="timeSel">
                         <option value="1000">1 second</option>
                         <option value="3000">3 seconds</option>
@@ -160,7 +231,7 @@
                     </select>
                 </label>
 
-                <label class="range">Strength: <b id="skillVal">20</b> of 20
+                <label class="range pve-only">Strength: <b id="skillVal">20</b> of 20
                     <input id="skillIn" type="range" min="0" max="20" value="20">
                 </label>
                 <label class="sound-setting">
@@ -168,7 +239,8 @@
                     Sound effects
                 </label>
             </div>
-            <p class="hint">20 is full power. Lower it if the engine is too strong for you. Changes apply to the engine's next move.</p>
+            <p class="hint pve-only">20 is full power. Lower it if the engine is too strong for you. Changes apply to the engine's next move.</p>
+            <p class="hint eve-only">Think time and each engine's strength are on the Engine vs Engine screen. Changes apply to the next move.</p>
             <p id="appVersion" class="version"></p>
         </div>
     </div>
@@ -201,7 +273,7 @@
         <h2 id="freeTitle" class="free-title">Save the pieces?</h2>
         <p class="free-q">Next move?</p>
         <div class="seg" role="radiogroup" aria-label="Next move">
-            <label><input type="radio" name="freeNext" value="me" checked><span>You</span></label>
+            <label><input type="radio" name="freeNext" value="me" checked><span id="freeMeLabel">You</span></label>
             <label><input type="radio" name="freeNext" value="engine"><span id="freeEngLabel">Engine</span></label>
         </div>
         <p id="freeErr" class="free-err" role="alert"></p>
@@ -236,6 +308,12 @@
         </g>
         <g id="i-move" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>
+        </g>
+        <g id="i-next" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m9 18 6-6-6-6"/>
+        </g>
+        <g id="i-back" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
         </g>
         <g id="i-plus" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
             <path d="M12 5v14M5 12h14"/>

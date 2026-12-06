@@ -43,6 +43,19 @@ body {
   width: min(100%, 440px);
   background: var(--surface);
   border-radius: 10px;
+  overflow: hidden;
+}
+.viewport { overflow: hidden; transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+.panes {
+  display: flex;
+  align-items: flex-start;
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.start-card[data-pane="eve"] .panes { transform: translateX(-100%); }
+.pane {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
   padding: 64px 30px 30px;
 }
 
@@ -61,7 +74,9 @@ body {
 .icon-btn svg { width: 22px; height: 22px; }
 .icon-btn:hover { background: var(--raise); color: var(--ink); }
 .icon-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.card-gear { position: absolute; top: 14px; left: 14px; }
+.card-gear, .card-left { position: absolute; top: 14px; left: 14px; }
+.card-right { position: absolute; top: 14px; right: 14px; }
+.screen.start.paused .nav-btn { display: none; }
 
 h1 {
   font-family: var(--serif);
@@ -483,7 +498,8 @@ h1 {
 
 .tabbar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   background: #211f1c;
   border-top: 1px solid var(--line);
 }
@@ -538,6 +554,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 }
 .sheet-head .icon-btn { margin-right: -8px; }
 .settings-block[data-engine="nova"] .sf-only { display: none; }
+.settings-block[data-mode="eve"] .pve-only { display: none; }
+.eve-only { display: none; }
+.settings-block[data-mode="eve"] .eve-only { display: block; }
 
 .over {
   width: min(92vw, 420px);
@@ -586,6 +605,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 .over-actions .btn { padding: 14px 12px; font-size: 1rem; }
 
 @media (prefers-reduced-motion: reduce) {
+  .panes, .viewport { transition: none; }
   .evalfill { transition: none; }
   .think.on span { animation-duration: 0.01ms; }
   .over[open] { animation: none; }
@@ -685,3 +705,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 .pick[data-color="w"] .pick-item.dark { background: #57534f; }
 .pick[data-color="b"] .pick-item.light { background: #e6e3dc; }
 .pick[data-color="b"] .pick-item.dark { background: #cfcac1; }
+
+.eve-fields { margin-top: 22px; }
+.eve-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.eve-sides label { display: grid; gap: 5px; }
+.fields select:disabled { opacity: 0.55; cursor: not-allowed; }

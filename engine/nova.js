@@ -30,13 +30,13 @@ const kingSq = [4, 116];
 let hashLo = 0;
 let hashHi = 0;
 
-const stCap = new Int8Array(1024);
-const stCastle = new Int8Array(1024);
-const stEp = new Int16Array(1024);
-const stHalf = new Int16Array(1024);
-const stLo = new Int32Array(1024);
-const stHi = new Int32Array(1024);
-const stMove = new Int32Array(1024);
+const stCap = new Int8Array(2048);
+const stCastle = new Int8Array(2048);
+const stEp = new Int16Array(2048);
+const stHalf = new Int16Array(2048);
+const stLo = new Int32Array(2048);
+const stHi = new Int32Array(2048);
+const stMove = new Int32Array(2048);
 let sp = 0;
 
 const CASTLE_MASK = new Int8Array(128).fill(15);
@@ -441,12 +441,42 @@ const KING_EG = [
 ];
 const PHASE = [0, 0, 1, 1, 2, 4, 0];
 
+const VAL_MG = [0, 100, 325, 335, 500, 975, 0];
+const VAL_EG = [0, 118, 315, 335, 535, 985, 0];
+const SEEV = [0, 100, 320, 330, 500, 900, 20000];
+const PASS_MG = [0, 0, 6, 12, 22, 40, 68, 0];
+const PASS_EG = [0, 0, 12, 24, 46, 80, 125, 0];
+const ATK_W = [0, 0, 2, 2, 3, 5, 0];
+
+const wPF = new Int8Array(10), bPF = new Int8Array(10);
+const wMin = new Int8Array(10), bMax = new Int8Array(10);
+const pawnSqs = [new Int16Array(64), new Int16Array(64)];
+const rookSqs = [new Int16Array(64), new Int16Array(64)];
+
+function shieldScore(ksq, white) {
+  const kr = ksq >> 4, kf = ksq & 7;
+  if (white ? kr > 1 : kr < 6) return 0;
+  const fw = white ? 16 : -16;
+  const pawn = white ? P : (P | 8);
+  let s = 0;
+  for (let f = Math.max(0, kf - 1); f <= Math.min(7, kf + 1); f++) {
+    const base = (kr << 4) | f;
+    if (board[base + fw] === pawn) s += 10;
+    else if (board[base + 2 * fw] === pawn) s += 5;
+    else s -= 10;
+    if (white ? !wPF[f + 1] : !bPF[f + 1]) s -= 8;
+  }
+  return s;
+}
+
 function evaluate() {
-  let sc = 0;
-  let phase = 0;
-  let kmg = 0, keg = 0;
-  let wb = 0, bb = 0;
-  let pawns = 0, majors = 0, minors = 0;
+  let mg = 0, eg = 0, phase = 0;
+  let wb = 0, bb = 0, pawns = 0, majors = 0, minors = 0;
+  let nwp = 0, nbp = 0, nwr = 0, nbr = 0;
+  let wUnits = 0, bUnits = 0, wAtt = 0, bAtt = 0;
+  wPF.fill(0); bPF.fill(0); wMin.fill(8); bMax.fill(-1);
+  const wk = kingSq[WHITE], bk = kingSq[BLACK];
+  const wkx = wk & 7, wky = wk >> 4, bkx = bk & 7, bky = bk >> 4;
 
   for (let sq = 0; sq < 128; sq++) {
     if (sq & 0x88) { sq += 7; continue; }
@@ -454,28 +484,117 @@ function evaluate() {
     if (!p) continue;
     const t = p & 7;
     const white = !(p & 8);
-    const idx = white ? (((7 - (sq >> 4)) << 3) | (sq & 7)) : (((sq >> 4) << 3) | (sq & 7));
+    const rank = sq >> 4, file = sq & 7;
+    const idx = white ? (((7 - rank) << 3) | file) : ((rank << 3) | file);
     if (t === K) {
-      if (white) { kmg += KING_MG[idx]; keg += KING_EG[idx]; }
-      else { kmg -= KING_MG[idx]; keg -= KING_EG[idx]; }
+      if (white) { mg += KING_MG[idx]; eg += KING_EG[idx]; }
+      else { mg -= KING_MG[idx]; eg -= KING_EG[idx]; }
       continue;
     }
-    const v = VALUE[t] + PST[t][idx];
-    sc += white ? v : -v;
-    phase += PHASE[t];
-    if (t === P) pawns++;
-    else if (t === R || t === Q) majors++;
-    else minors++;
-    if (t === B) { if (white) wb++; else bb++; }
+    let vm = VAL_MG[t] + PST[t][idx];
+    let ve = VAL_EG[t] + PST[t][idx];
+    if (t === P) {
+      pawns++;
+      if (white) {
+        pawnSqs[0][nwp++] = sq; wPF[file + 1]++;
+        if (rank < wMin[file + 1]) wMin[file + 1] = rank;
+      } else {
+        pawnSqs[1][nbp++] = sq; bPF[file + 1]++;
+        if (rank > bMax[file + 1]) bMax[file + 1] = rank;
+      }
+    } else {
+      phase += PHASE[t];
+      if (t === R || t === Q) majors++; else minors++;
+      let cnt = 0, zh = 0;
+      const ekx = white ? bkx : wkx, eky = white ? bky : wky;
+      if (t === N) {
+        for (let i = 0; i < 8; i++) {
+          const s = sq + KNIGHT_D[i];
+          if (s & 0x88) continue;
+          const q = board[s];
+          if (!q || ((q ^ p) & 8)) {
+            cnt++;
+            const dx = (s & 7) - ekx, dy = (s >> 4) - eky;
+            if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) zh++;
+          }
+        }
+        vm += (cnt - 4) * 4; ve += (cnt - 4) * 4;
+      } else {
+        const dirs = t === B ? BISHOP_D : t === R ? ROOK_D : KING_D;
+        const dc = t === Q ? 8 : 4;
+        for (let i = 0; i < dc; i++) {
+          const d = dirs[i];
+          let s = sq + d;
+          while (!(s & 0x88)) {
+            const q = board[s];
+            if (!q || ((q ^ p) & 8)) {
+              cnt++;
+              const dx = (s & 7) - ekx, dy = (s >> 4) - eky;
+              if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) zh++;
+            }
+            if (q) break;
+            s += d;
+          }
+        }
+        if (t === B) { vm += (cnt - 6) * 4; ve += (cnt - 6) * 5; }
+        else if (t === R) { vm += (cnt - 7) * 2; ve += (cnt - 7) * 4; }
+        else { vm += cnt - 13; ve += (cnt - 13) * 2; }
+      }
+      if (zh) {
+        if (white) { wAtt++; wUnits += zh * ATK_W[t]; }
+        else { bAtt++; bUnits += zh * ATK_W[t]; }
+      }
+      if (t === B) { if (white) wb++; else bb++; }
+      else if (t === R) { if (white) rookSqs[0][nwr++] = sq; else rookSqs[1][nbr++] = sq; }
+    }
+    if (white) { mg += vm; eg += ve; } else { mg -= vm; eg -= ve; }
   }
 
   if (!pawns && !majors && minors <= 1) return 0;
 
-  if (wb >= 2) sc += 30;
-  if (bb >= 2) sc -= 30;
-  if (phase > 24) phase = 24;
-  sc += Math.round((kmg * phase + keg * (24 - phase)) / 24);
+  for (let i = 0; i < nwp; i++) {
+    const sq = pawnSqs[0][i];
+    const f = sq & 7, r = sq >> 4, fi = f + 1;
+    if (wPF[fi] > 1) { mg -= 6; eg -= 12; }
+    if (!wPF[fi - 1] && !wPF[fi + 1]) { mg -= 12; eg -= 16; }
+    else if (board[sq - 15] === P || board[sq - 17] === P) { mg += 6; eg += 6; }
+    if (bMax[fi - 1] <= r && bMax[fi] <= r && bMax[fi + 1] <= r) {
+      let bm = PASS_MG[r], be = PASS_EG[r];
+      if (board[sq + 16]) { bm >>= 1; be >>= 1; }
+      mg += bm; eg += be;
+    }
+  }
+  for (let i = 0; i < nbp; i++) {
+    const sq = pawnSqs[1][i];
+    const f = sq & 7, r = sq >> 4, fi = f + 1, rr = 7 - r;
+    if (bPF[fi] > 1) { mg += 6; eg += 12; }
+    if (!bPF[fi - 1] && !bPF[fi + 1]) { mg += 12; eg += 16; }
+    else if (board[sq + 15] === (P | 8) || board[sq + 17] === (P | 8)) { mg -= 6; eg -= 6; }
+    if (wMin[fi - 1] >= r && wMin[fi] >= r && wMin[fi + 1] >= r) {
+      let bm = PASS_MG[rr], be = PASS_EG[rr];
+      if (board[sq - 16]) { bm >>= 1; be >>= 1; }
+      mg -= bm; eg -= be;
+    }
+  }
+  for (let i = 0; i < nwr; i++) {
+    const sq = rookSqs[0][i], fi = (sq & 7) + 1;
+    if (!wPF[fi]) { if (!bPF[fi]) { mg += 22; eg += 10; } else { mg += 10; eg += 6; } }
+    if ((sq >> 4) === 6) { mg += 10; eg += 20; }
+  }
+  for (let i = 0; i < nbr; i++) {
+    const sq = rookSqs[1][i], fi = (sq & 7) + 1;
+    if (!bPF[fi]) { if (!wPF[fi]) { mg -= 22; eg -= 10; } else { mg -= 10; eg -= 6; } }
+    if ((sq >> 4) === 1) { mg -= 10; eg -= 20; }
+  }
+  if (wb >= 2) { mg += 30; eg += 45; }
+  if (bb >= 2) { mg -= 30; eg -= 45; }
 
+  mg += shieldScore(wk, true) - shieldScore(bk, false);
+  if (wAtt >= 2) mg += Math.min(250, (wUnits * wUnits) >> 2);
+  if (bAtt >= 2) mg -= Math.min(250, (bUnits * bUnits) >> 2);
+
+  if (phase > 24) phase = 24;
+  const sc = ((mg * phase + eg * (24 - phase)) / 24) | 0;
   return (side === WHITE ? sc : -sc) + 10;
 }
 
@@ -492,23 +611,32 @@ function hasPieces(s) {
   return false;
 }
 
-const TT_BITS = 20;
+const TT_BITS = 21;
 const TT_MASK = (1 << TT_BITS) - 1;
 const ttLo = new Int32Array(1 << TT_BITS);
 const ttHi = new Int32Array(1 << TT_BITS);
 const ttMv = new Int32Array(1 << TT_BITS);
-const ttSc = new Int32Array(1 << TT_BITS);
+const ttSc = new Int16Array(1 << TT_BITS);
 const ttDp = new Int8Array(1 << TT_BITS);
 const ttFl = new Int8Array(1 << TT_BITS);
 
 const lists = [];
 const scores = [];
+const quietLists = [];
 for (let i = 0; i < MAXPLY + 4; i++) {
   lists.push(new Int32Array(256));
   scores.push(new Int32Array(256));
+  quietLists.push(new Int32Array(64));
 }
 const killers = new Int32Array((MAXPLY + 4) * 2);
 const historyTbl = new Int32Array(2 * 128 * 128);
+const counterMv = new Int32Array(128 * 128);
+const evalStack = new Int32Array(MAXPLY + 4);
+
+const LMR = new Int8Array(64 * 64);
+for (let d = 1; d < 64; d++) {
+  for (let m = 1; m < 64; m++) LMR[d * 64 + m] = Math.floor(0.7 + Math.log(d) * Math.log(m) / 2.2);
+}
 
 let nodes = 0;
 let stopped = false;
@@ -519,7 +647,94 @@ function checkTime() {
   if (performance.now() - startTime >= timeLimit) stopped = true;
 }
 
+const seeGain = new Int32Array(40);
+const seeSq = new Int16Array(40);
+const seePc = new Int8Array(40);
+
+function lva(to, c) {
+  const cc = c << 3;
+  let s;
+  if (c === WHITE) {
+    s = to - 15; if (!(s & 0x88) && board[s] === P) return s;
+    s = to - 17; if (!(s & 0x88) && board[s] === P) return s;
+  } else {
+    s = to + 15; if (!(s & 0x88) && board[s] === (P | 8)) return s;
+    s = to + 17; if (!(s & 0x88) && board[s] === (P | 8)) return s;
+  }
+  for (let i = 0; i < 8; i++) {
+    s = to + KNIGHT_D[i];
+    if (!(s & 0x88) && board[s] === (N | cc)) return s;
+  }
+  let q = -1;
+  for (let i = 0; i < 4; i++) {
+    const d = BISHOP_D[i];
+    s = to + d;
+    while (!(s & 0x88)) {
+      const p = board[s];
+      if (p) {
+        if (p === (B | cc)) return s;
+        if (p === (Q | cc)) q = s;
+        break;
+      }
+      s += d;
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const d = ROOK_D[i];
+    s = to + d;
+    while (!(s & 0x88)) {
+      const p = board[s];
+      if (p) {
+        if (p === (R | cc)) return s;
+        if (p === (Q | cc)) q = s;
+        break;
+      }
+      s += d;
+    }
+  }
+  if (q >= 0) return q;
+  for (let i = 0; i < 8; i++) {
+    s = to + KING_D[i];
+    if (!(s & 0x88) && board[s] === (K | cc)) return s;
+  }
+  return -1;
+}
+
+function see(m) {
+  const from = m & 127, to = (m >> 7) & 127;
+  const pc = board[from];
+  const origTo = board[to];
+  const victim = (m & F_EP) ? P : (origTo & 7);
+  let d = 0;
+  seeGain[0] = SEEV[victim];
+  let atk = SEEV[pc & 7];
+  board[from] = 0;
+  board[to] = pc;
+  let c = ((pc & 8) >> 3) ^ 1;
+  let n = 0;
+  for (;;) {
+    d++;
+    seeGain[d] = atk - seeGain[d - 1];
+    if (Math.max(-seeGain[d - 1], seeGain[d]) < 0) break;
+    const a = lva(to, c);
+    if (a < 0) break;
+    seeSq[n] = a; seePc[n] = board[a]; n++;
+    atk = SEEV[board[a] & 7];
+    board[a] = 0;
+    c ^= 1;
+    if (d >= 30) break;
+  }
+  while (--d > 0) seeGain[d - 1] = -Math.max(-seeGain[d - 1], seeGain[d]);
+  while (n--) board[seeSq[n]] = seePc[n];
+  board[to] = origTo;
+  board[from] = pc;
+  return seeGain[0];
+}
+
 function scoreMoves(list, sc, n, ply, ttMove, capsOnly) {
+  const k1 = killers[ply * 2], k2 = killers[ply * 2 + 1];
+  let cm = 0;
+  if (!capsOnly && sp > 0 && stMove[sp - 1]) cm = counterMv[stMove[sp - 1] & 16383];
   for (let i = 0; i < n; i++) {
     const m = list[i];
     let s;
@@ -528,13 +743,19 @@ function scoreMoves(list, sc, n, ply, ttMove, capsOnly) {
     } else if (m & F_CAP) {
       const victim = (m & F_EP) ? P : (board[(m >> 7) & 127] & 7);
       const attacker = board[m & 127] & 7;
-      s = 100000 + victim * 10 - attacker + (((m >> 14) & 7) ? 50 : 0);
+      const promo = (m >> 14) & 7;
+      s = 100000 + victim * 10 - attacker + (promo ? 50 : 0);
+      if (!promo && VALUE[victim] < VALUE[attacker] && see(m) < 0) s = -200000 + victim * 10 - attacker;
     } else if ((m >> 14) & 7) {
       s = 90000 + ((m >> 14) & 7);
-    } else if (!capsOnly && m === killers[ply * 2]) {
+    } else if (capsOnly) {
+      s = 0;
+    } else if (m === k1) {
       s = 80000;
-    } else if (!capsOnly && m === killers[ply * 2 + 1]) {
+    } else if (m === k2) {
       s = 79000;
+    } else if (m === cm) {
+      s = 78000;
     } else {
       s = historyTbl[(side << 14) | ((m & 127) << 7) | ((m >> 7) & 127)];
     }
@@ -551,25 +772,42 @@ function pick(list, sc, i, n) {
   }
 }
 
+function histUpdate(col, m, bonus) {
+  const k = (col << 14) | ((m & 127) << 7) | ((m >> 7) & 127);
+  const h = historyTbl[k];
+  historyTbl[k] = h + bonus - ((h * Math.abs(bonus) / 16384) | 0);
+}
+
 function qsearch(alpha, beta, ply) {
   if ((++nodes & 1023) === 0) checkTime();
   if (stopped) return 0;
   if (ply >= MAXPLY) return evaluate();
 
-  const stand = evaluate();
-  if (stand >= beta) return stand;
-  if (stand > alpha) alpha = stand;
+  const inCheck = attacked(kingSq[side], side ^ 1);
+  let best;
+  let stand = 0;
+  if (inCheck) {
+    best = -MATE + ply;
+  } else {
+    stand = evaluate();
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    best = stand;
+  }
 
   const list = lists[ply], sc = scores[ply];
-  const n = gen(list, true);
-  scoreMoves(list, sc, n, ply, 0, true);
+  const n = gen(list, !inCheck);
+  scoreMoves(list, sc, n, ply, 0, !inCheck);
 
   for (let i = 0; i < n; i++) {
     pick(list, sc, i, n);
     const m = list[i];
-    if (!((m >> 14) & 7)) {
-      const victim = (m & F_EP) ? P : (board[(m >> 7) & 127] & 7);
-      if (stand + VALUE[victim] + 200 < alpha) continue;
+    if (!inCheck) {
+      if (sc[i] < 0) break;
+      if (!((m >> 14) & 7)) {
+        const victim = (m & F_EP) ? P : (board[(m >> 7) & 127] & 7);
+        if (stand + VALUE[victim] + 200 < alpha) continue;
+      }
     }
     const mover = side;
     make(m);
@@ -577,10 +815,15 @@ function qsearch(alpha, beta, ply) {
     const score = -qsearch(-beta, -alpha, ply + 1);
     unmake();
     if (stopped) return 0;
-    if (score >= beta) return score;
-    if (score > alpha) alpha = score;
+    if (score > best) {
+      best = score;
+      if (score > alpha) {
+        alpha = score;
+        if (score >= beta) return score;
+      }
+    }
   }
-  return alpha;
+  return best;
 }
 
 function search(depth, alpha, beta, ply, nullOk) {
@@ -610,16 +853,37 @@ function search(depth, alpha, beta, ply, nullOk) {
     }
   }
 
-  if (nullOk && !pv && !inCheck && depth >= 3 && hasPieces(side)) {
-    makeNull();
-    const r = 2 + (depth >= 6 ? 1 : 0);
-    const s = -search(depth - 1 - r, -beta, -beta + 1, ply + 1, false);
-    unmakeNull();
-    if (stopped) return 0;
-    if (s >= beta) return s >= MATE - 200 ? beta : s;
+  let staticEval = 0;
+  let improving = false;
+  if (inCheck) {
+    evalStack[ply] = -INF;
+  } else {
+    staticEval = evaluate();
+    evalStack[ply] = staticEval;
+    improving = ply >= 2 && evalStack[ply - 2] > -INF && staticEval > evalStack[ply - 2];
   }
 
-  const list = lists[ply], sc = scores[ply];
+  if (!pv && !inCheck) {
+    if (depth <= 3 && staticEval + 200 + 150 * depth <= alpha) {
+      const q = qsearch(alpha, beta, ply);
+      if (q <= alpha) return q;
+    }
+    const rfp = staticEval - 85 * depth + (improving ? 50 : 0);
+    if (depth <= 6 && beta < MATE - 200 && rfp >= beta && hasPieces(side)) return rfp;
+
+    if (nullOk && depth >= 3 && staticEval >= beta && hasPieces(side)) {
+      makeNull();
+      const r = 3 + (depth >> 2) + Math.min(2, ((staticEval - beta) / 200) | 0);
+      const s = -search(depth - 1 - r, -beta, -beta + 1, ply + 1, false);
+      unmakeNull();
+      if (stopped) return 0;
+      if (s >= beta) return s >= MATE - 200 ? beta : s;
+    }
+  }
+
+  if (!ttMove && depth >= 5) depth--;
+
+  const list = lists[ply], sc = scores[ply], quiets = quietLists[ply];
   const n = gen(list, false);
   scoreMoves(list, sc, n, ply, ttMove, false);
 
@@ -627,6 +891,7 @@ function search(depth, alpha, beta, ply, nullOk) {
   let best = -INF;
   let bestMove = 0;
   let legal = 0;
+  let nq = 0;
 
   for (let i = 0; i < n; i++) {
     pick(list, sc, i, n);
@@ -636,22 +901,40 @@ function search(depth, alpha, beta, ply, nullOk) {
     if (attacked(kingSq[mover], mover ^ 1)) { unmake(); continue; }
     legal++;
 
-    const quiet = !(m & F_CAP) && !((m >> 14) & 7);
+    const isCap = (m & F_CAP) !== 0;
+    const quiet = !isCap && !((m >> 7 >> 7) & 7);
     const givesCheck = attacked(kingSq[side], mover);
-    let score;
 
+    if (!pv && !inCheck && best > -MATE + 200 && !givesCheck) {
+      if (quiet) {
+        if (depth <= 3 && legal > (improving ? 8 : 4) + depth * depth) { unmake(); continue; }
+        if (depth <= 4 && staticEval + 90 + 100 * depth <= alpha) { unmake(); continue; }
+      } else if (isCap && depth <= 4 && legal > 1 && sc[i] < -100000) {
+        unmake();
+        continue;
+      }
+    }
+
+    const nd = depth - 1;
+    let score;
     if (legal === 1) {
-      score = -search(depth - 1, -beta, -alpha, ply + 1, true);
+      score = -search(nd, -beta, -alpha, ply + 1, true);
     } else {
       let red = 0;
-      if (depth >= 3 && legal > 3 && quiet && !inCheck && !givesCheck &&
-          m !== killers[ply * 2] && m !== killers[ply * 2 + 1]) {
-        red = legal > 8 ? 2 : 1;
-        if (red > depth - 2) red = depth - 2;
+      if (depth >= 3 && quiet && legal > (pv ? 3 : 1)) {
+        red = LMR[Math.min(depth, 63) * 64 + Math.min(legal, 63)];
+        if (pv) red--;
+        if (!improving) red++;
+        if (givesCheck) red--;
+        if (m === killers[ply * 2] || m === killers[ply * 2 + 1]) red--;
+        const h = historyTbl[(mover << 14) | ((m & 127) << 7) | ((m >> 7) & 127)];
+        red -= Math.max(-2, Math.min(2, (h / 4096) | 0));
+        if (red < 0) red = 0;
+        if (red > nd - 1) red = nd - 1;
       }
-      score = -search(depth - 1 - red, -alpha - 1, -alpha, ply + 1, true);
-      if (score > alpha && red > 0) score = -search(depth - 1, -alpha - 1, -alpha, ply + 1, true);
-      if (score > alpha && score < beta) score = -search(depth - 1, -beta, -alpha, ply + 1, true);
+      score = -search(nd - red, -alpha - 1, -alpha, ply + 1, true);
+      if (score > alpha && red > 0) score = -search(nd, -alpha - 1, -alpha, ply + 1, true);
+      if (score > alpha && score < beta) score = -search(nd, -beta, -alpha, ply + 1, true);
     }
     unmake();
     if (stopped) return 0;
@@ -667,24 +950,31 @@ function search(depth, alpha, beta, ply, nullOk) {
               killers[ply * 2 + 1] = killers[ply * 2];
               killers[ply * 2] = m;
             }
-            historyTbl[(mover << 14) | ((m & 127) << 7) | ((m >> 7) & 127)] += depth * depth;
+            const bonus = Math.min(2000, depth * depth * 5);
+            histUpdate(mover, m, bonus);
+            for (let q = 0; q < nq; q++) histUpdate(mover, quiets[q], -bonus);
+            if (sp > 0 && stMove[sp - 1]) counterMv[stMove[sp - 1] & 16383] = m;
           }
           break;
         }
       }
     }
+    if (quiet && nq < 63) quiets[nq++] = m;
   }
 
   if (!legal) return inCheck ? -MATE + ply : 0;
 
-  let s = best;
-  if (s > MATE - 200) s += ply; else if (s < -MATE + 200) s -= ply;
-  ttLo[idx] = hashLo;
-  ttHi[idx] = hashHi;
-  ttMv[idx] = bestMove;
-  ttSc[idx] = s;
-  ttDp[idx] = depth;
-  ttFl[idx] = best >= beta ? 1 : best > origAlpha ? 0 : 2;
+  const flag = best >= beta ? 1 : best > origAlpha ? 0 : 2;
+  if (ttLo[idx] !== hashLo || ttHi[idx] !== hashHi || depth >= ttDp[idx] - 3 || flag === 0) {
+    let s = best;
+    if (s > MATE - 200) s += ply; else if (s < -MATE + 200) s -= ply;
+    ttLo[idx] = hashLo;
+    ttHi[idx] = hashHi;
+    ttMv[idx] = bestMove;
+    ttSc[idx] = s;
+    ttDp[idx] = depth;
+    ttFl[idx] = flag;
+  }
   return best;
 }
 
@@ -720,56 +1010,160 @@ function scoreText(s) {
   return "cp " + s;
 }
 
+const BOOK_LINES = [
+  "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8",
+  "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8",
+  "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4 e4d6 b5c6 d7c6 d4e5 d6f5",
+  "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 b1c3 f8b4",
+  "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5",
+  "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1e3 e7e5",
+  "e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 d7d6 c1g5 e7e6",
+  "e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6 f1d3 g8f6 e1g1 d8c7",
+  "e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7",
+  "e2e4 e7e6 d2d4 d7d5 b1d2 g8f6 e4e5 f6d7 f1d3 c7c5 c2c3 b8c6",
+  "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6",
+  "e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6 f1e2 c6c5",
+  "e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 f2f4 f8g7 g1f3 e8g8",
+  "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8 g1f3 h7h6",
+  "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5 e2e3 e7e6",
+  "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5 g1f3 c7c5",
+  "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5",
+  "d2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7 e1g1 e8g8",
+  "d2d4 d7d5 g1f3 g8f6 c2c4 e7e6 b1c3 f8e7 c1f4 e8g8",
+  "d2d4 g8f6 g1f3 e7e6 c2c4 d7d5 b1c3 f8e7 c1g5 e8g8",
+  "g1f3 d7d5 g2g3 g8f6 f1g2 e7e6 e1g1 f8e7 d2d3 e8g8",
+  "g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 d2d4 e8g8",
+  "c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5 f1g2 d5b6",
+  "c2c4 g8f6 b1c3 e7e6 e2e4 d7d5 e4e5 d5d4 e5f6 d4c3",
+  "c2c4 c7c5 g1f3 g8f6 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7",
+  "d2d4 f7f5 g2g3 g8f6 f1g2 g7g6 g1f3 f8g7 e1g1 e8g8",
+];
+const book = new Map();
+
+function bookKey() {
+  return hashLo + "/" + hashHi;
+}
+
+function buildBook() {
+  for (const line of BOOK_LINES) {
+    setFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    for (const s of line.split(" ")) {
+      const mv = legalMoves().find((x) => uci(x) === s);
+      if (!mv) break;
+      const k = bookKey();
+      if (!book.has(k)) book.set(k, []);
+      book.get(k).push(s);
+      make(mv);
+    }
+  }
+}
+
+function bookMove(moves) {
+  const cands = book.get(bookKey());
+  if (!cands) return 0;
+  const s = cands[Math.floor(Math.random() * cands.length)];
+  return moves.find((x) => uci(x) === s) || 0;
+}
+
+let rsMove = 0;
+let rsScore = 0;
+
+function rootSearch(depth, alpha, beta, rootList) {
+  let bs = -INF, bm = 0, a = alpha;
+  for (let i = 0; i < rootList.length; i++) {
+    const m = rootList[i];
+    make(m);
+    let score;
+    if (i === 0) {
+      score = -search(depth - 1, -beta, -a, 1, true);
+    } else {
+      score = -search(depth - 1, -a - 1, -a, 1, true);
+      if (score > a && score < beta && !stopped) score = -search(depth - 1, -beta, -a, 1, true);
+    }
+    unmake();
+    if (stopped) break;
+    if (score > bs) {
+      bs = score;
+      bm = m;
+      if (score > a) {
+        a = score;
+        if (a >= beta) break;
+      }
+    }
+  }
+  rsMove = bm;
+  rsScore = bs;
+}
+
 function think(movetime, maxDepth, skill) {
   const moves = legalMoves();
   if (!moves.length) return 0;
   if (moves.length === 1) return moves[0];
+
+  if (skill >= 8) {
+    const bm = bookMove(moves);
+    if (bm) {
+      out("info depth 1 score cp 10 nodes 1 time 0 pv " + uci(bm));
+      return bm;
+    }
+  }
 
   startTime = performance.now();
   timeLimit = Math.max(20, movetime - 25);
   stopped = false;
   nodes = 0;
   killers.fill(0);
-  historyTbl.fill(0);
+  counterMv.fill(0);
+  for (let i = 0; i < historyTbl.length; i++) historyTbl[i] >>= 1;
 
   const depthCap = skill >= 20 ? maxDepth : Math.min(maxDepth, 1 + Math.floor(skill * 0.45));
-  const rootList = moves.slice();
+
+  const ordList = Int32Array.from(moves);
+  const ordSc = new Int32Array(ordList.length);
+  scoreMoves(ordList, ordSc, ordList.length, 0, 0, false);
+  const order = Array.from(ordList.keys()).sort((x, y) => ordSc[y] - ordSc[x]);
+  const rootList = order.map((i) => ordList[i]);
+
   let best = rootList[0];
+  let prevScore = 0;
+  let lastScore = 0;
 
   for (let depth = 1; depth <= depthCap; depth++) {
-    let alpha = -INF;
-    let iterBest = 0;
-    let iterScore = -INF;
-    let reachedFirst = false;
-
-    for (let i = 0; i < rootList.length; i++) {
-      const m = rootList[i];
-      const mover = side;
-      make(m);
-      let score;
-      if (i === 0) {
-        score = -search(depth - 1, -INF, -alpha, 1, true);
-      } else {
-        score = -search(depth - 1, -alpha - 1, -alpha, 1, true);
-        if (score > alpha && !stopped) score = -search(depth - 1, -INF, -alpha, 1, true);
-      }
-      unmake();
+    let alpha = -INF, beta = INF, delta = 24;
+    if (depth >= 5 && Math.abs(prevScore) < 1500) {
+      alpha = prevScore - delta;
+      beta = prevScore + delta;
+    }
+    let iterBest = 0, iterScore = -INF;
+    for (;;) {
+      rootSearch(depth, alpha, beta, rootList);
+      if (rsMove) iterBest = rsMove;
+      iterScore = rsScore;
       if (stopped) break;
-      if (i === 0) reachedFirst = true;
-      if (i === 0 || score > alpha) {
-        alpha = score;
-        iterBest = m;
-        iterScore = score;
+      if (rsScore <= alpha && alpha > -INF) {
+        alpha = Math.max(-INF, alpha - delta * 2);
+        delta *= 2;
+        if (alpha < -1500) alpha = -INF;
+        continue;
       }
+      if (rsScore >= beta && beta < INF) {
+        beta = Math.min(INF, beta + delta * 2);
+        delta *= 2;
+        if (beta > 1500) beta = INF;
+        continue;
+      }
+      break;
     }
 
-    if (iterBest && (reachedFirst || !stopped)) {
+    if (iterBest) {
       best = iterBest;
       const at = rootList.indexOf(iterBest);
       if (at > 0) { rootList.splice(at, 1); rootList.unshift(iterBest); }
     }
     if (stopped) break;
 
+    prevScore = iterScore;
+    lastScore = iterScore;
     out("info depth " + depth + " score " + scoreText(iterScore) + " nodes " + nodes +
       " time " + Math.round(performance.now() - startTime) + " pv " + uci(best));
     if (Math.abs(iterScore) > MATE - 200) break;
@@ -827,6 +1221,8 @@ function setFen(fen) {
 function clearHash() {
   ttLo.fill(0); ttHi.fill(0); ttMv.fill(0); ttSc.fill(0); ttDp.fill(0); ttFl.fill(0);
   historyTbl.fill(0);
+  counterMv.fill(0);
+  killers.fill(0);
 }
 
 function perft(depth) {
@@ -844,6 +1240,7 @@ function perft(depth) {
 }
 
 let skillLevel = 20;
+buildBook();
 
 let out = (line) => {
   if (typeof postMessage === "function") postMessage(line);
@@ -913,5 +1310,5 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { handle, perft, setFen, legalMoves, uci, setOut: (f) => { out = f; } };
+  module.exports = { handle, perft, setFen, legalMoves, uci, setOut: (f) => { out = f; }, getState: () => ({ hashLo, hashHi, half, inCheck: attacked(kingSq[side], side ^ 1), side }), evaluate };
 }

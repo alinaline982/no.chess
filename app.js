@@ -12,6 +12,9 @@ let targets = [];
 let lastMove = null;
 
 let engineKind = "stockfish";
+let mode = "pve";
+let eveSel = { w: "stockfish", b: "stockfish" };
+const eve = { w: null, b: null };
 let playingKind = "stockfish";
 const engines = {};
 let searching = false;
@@ -32,7 +35,8 @@ const $ = (id) => document.getElementById(id);
 const boardEl = $("board");
 const SETTINGS_KEY = "chess-settings";
 const GAME_KEY = "chess-game";
-const SETTING_IDS = ["timeSel", "threadsIn", "hashSel", "skillIn"];
+const EVE_KEY = "chess-eve-game";
+const SETTING_IDS = ["timeSel", "threadsIn", "hashSel", "skillIn", "eveTime", "eveSkillW", "eveSkillB"];
 
 const sounds = {
   move: new Audio("sound/chess_moving.wav"),
@@ -81,8 +85,7 @@ document.addEventListener("click", (e) => {
 
 
 function saveSettings() {
-    const data = {color: chosenColor, engine: engineKind, sounds: $("soundToggle").checked
-    };
+  const data = { color: chosenColor, engine: engineKind, sounds: $("soundToggle").checked, eveW: eveSel.w, eveB: eveSel.b };
   SETTING_IDS.forEach((id) => {
     if (!$(id).disabled) data[id] = $(id).value;
   });
@@ -90,11 +93,35 @@ function saveSettings() {
 }
 
 function saveGame() {
-  store(GAME_KEY, game.history().length && !game.game_over() ? { pgn: game.pgn(), playerColor } : null);
+  const live = game.history().length && !game.game_over();
+  if (mode === "eve") store(EVE_KEY, live ? { pgn: game.pgn(), kinds: [eveSel.w, eveSel.b] } : null);
+  else store(GAME_KEY, live ? { pgn: game.pgn(), playerColor } : null);
 }
 
 function engineName() {
   return ENGINES[playingKind].name;
+}
+
+function eveLabel(color) {
+  return (color === "w" ? "White" : "Black") + " (" + ENGINES[eveSel[color]].name + ")";
+}
+
+function sideName(color) {
+  if (mode === "eve") return ENGINES[eveSel[color]].name;
+  return color === playerColor ? "You" : engineName();
+}
+
+function thinkTime() {
+  return mode === "eve" ? $("eveTime").value : $("timeSel").value;
+}
+
+function eveReady() {
+  return !!(eve.w && eve.w.ready && eve.b && eve.b.ready);
+}
+
+function activeEngines() {
+  const list = mode === "eve" ? [eve.w, eve.b] : [curEngine()];
+  return list.filter(Boolean);
 }
 
 function pieceImg(color, type) {
@@ -117,19 +144,22 @@ function clampThreads() {
 }
 
 function curEngine() {
-  return engines[playingKind];
+  return mode === "eve" ? eve[game.turn()] : engines[playingKind];
 }
 
 function curReady() {
+  if (mode === "eve") return eveReady();
   const e = curEngine();
   return !!(e && e.ready);
 }
 
-async function preload() {
+async function preload(out) {
   const wasm = ENGINES.stockfish.path.replace(/\.js$/, ".wasm");
-  const show = (text) => {
-    if (engineKind === "stockfish") $("startMsg").textContent = text;
-  };
+  const show =
+    out ||
+    ((text) => {
+      if (engineKind === "stockfish") $("startMsg").textContent = text;
+    });
   try {
     const res = await fetch(wasm);
     if (!res.ok || !res.body) return;
@@ -172,6 +202,11 @@ function spawn(e) {
 
 function engineFail(e, msg) {
   e.failed = true;
+  if (e.side) {
+    $("eveMsg").textContent = msg;
+    refreshEveStart();
+    return;
+  }
   if (e.kind === engineKind) $("startMsg").textContent = msg;
   refreshStart();
   if (e.kind === playingKind) setStatus(msg);
@@ -189,6 +224,7 @@ function onEngine(e, line) {
     if (!e.ready) {
       e.ready = true;
       refreshStart();
+      refreshEveStart();
       updateStatus();
       maybeEngineMove();
     }
@@ -200,22 +236,27 @@ function onEngine(e, line) {
 }
 
 function applyOptions(e) {
+  const skill = e.side ? $(e.side === "w" ? "eveSkillW" : "eveSkillB").value : $("skillIn").value;
   if (e.kind === "stockfish") {
     const isolated = window.crossOriginIsolated === true;
-    const threads = isolated ? clampThreads() : 1;
+    let threads = isolated ? parseInt(clampThreads(), 10) : 1;
+    if (e.side && eveSel.w === "stockfish" && eveSel.b === "stockfish") {
+      threads = Math.max(1, Math.floor(threads / 2));
+    }
     send(e, "setoption name Threads value " + threads);
     send(e, "setoption name Hash value " + $("hashSel").value);
     send(e, "setoption name UCI_LimitStrength value false");
-    send(e, "setoption name Skill Level value " + $("skillIn").value);
+    send(e, "setoption name Skill Level value " + skill);
     send(e, "setoption name MultiPV value 1");
   } else {
-    send(e, "setoption name Skill Level value " + $("skillIn").value);
+    send(e, "setoption name Skill Level value " + skill);
   }
   e.dirty = false;
 }
 
 function markOptionsDirty() {
   Object.values(engines).forEach((e) => (e.dirty = true));
+  [eve.w, eve.b].forEach((e) => e && (e.dirty = true));
 }
 
 function parseInfo(line) {
@@ -250,7 +291,7 @@ function resetReadout() {
 
 function startThink() {
   const t = $("think");
-  t.style.setProperty("--t", $("timeSel").value + "ms");
+  t.style.setProperty("--t", thinkTime() + "ms");
   t.classList.remove("on");
   void t.offsetWidth;
   t.classList.add("on");
@@ -263,14 +304,14 @@ function stopThink() {
 function maybeEngineMove() {
   const e = curEngine();
   if (!e || !e.ready || searching || game.game_over()) return;
-  if ($("gameScreen").hidden || freeMode) return;
-  if (game.turn() === playerColor) return;
+  if ($("gameScreen").hidden || freeMode || paused) return;
+  if (mode === "pve" && game.turn() === playerColor) return;
   searching = true;
   updateStatus();
   startThink();
   if (e.dirty) applyOptions(e);
-  send(e, "position fen " + game.fen());
-  send(e, "go movetime " + $("timeSel").value);
+  send(e, positionCmd());
+  send(e, "go movetime " + thinkTime());
 }
 
 function stopSearch() {
@@ -313,6 +354,7 @@ function onBestMove(e, line) {
   targets = [];
   render(null, m ? moveAnim(m) : null);
   checkGameOver();
+  if (mode === "eve") maybeEngineMove();
 }
 
 function orientation() {
@@ -372,7 +414,7 @@ function render(focusSq, anim) {
   const o = orientation();
   const grid = freeMode ? freeGrid() : game.board();
   const inCheckSq = !freeMode && game.in_check() ? findKing(game.turn()) : null;
-  const myTurn = freeMode || (!searching && !game.game_over() && game.turn() === playerColor);
+  const myTurn = freeMode || (mode === "pve" && !searching && !game.game_over() && game.turn() === playerColor);
   boardEl.innerHTML = "";
 
   for (let row = 0; row < 8; row++) {
@@ -432,8 +474,8 @@ function render(focusSq, anim) {
 
   const top = $("topTag");
   const bottom = $("bottomTag");
-  top.querySelector(".name").textContent = o === playerColor ? engineName() : "You";
-  bottom.querySelector(".name").textContent = o === playerColor ? "You" : engineName();
+  top.querySelector(".name").textContent = sideName(o === "w" ? "b" : "w");
+  bottom.querySelector(".name").textContent = sideName(o);
   top.dataset.side = o === "w" ? "b" : "w";
   bottom.dataset.side = o;
   $("evalBar").classList.toggle("flipped", o === "b");
@@ -490,6 +532,7 @@ function renderMoves() {
 
 function canPlay() {
   if (freeMode) return true;
+  if (mode === "eve") return false;
   return curReady() && !searching && !game.game_over() && game.turn() === playerColor;
 }
 
@@ -733,9 +776,12 @@ function updateStatus() {
     return;
   }
   if (!curReady()) return;
+  const isEve = mode === "eve";
   const name = engineName();
   if (game.in_checkmate()) {
-    setStatus(game.turn() === playerColor ? "Checkmate. " + name + " wins." : "Checkmate. You win!");
+    const loser = game.turn();
+    if (isEve) setStatus("Checkmate. " + eveLabel(loser === "w" ? "b" : "w") + " wins.");
+    else setStatus(loser === playerColor ? "Checkmate. " + name + " wins." : "Checkmate. You win!");
   } else if (game.in_stalemate()) {
     setStatus("Draw by stalemate.");
   } else if (game.insufficient_material()) {
@@ -745,7 +791,9 @@ function updateStatus() {
   } else if (game.in_draw()) {
     setStatus("Draw.");
   } else if (searching) {
-    setStatus(name + " is thinking…");
+    setStatus((isEve ? eveLabel(game.turn()) : name) + " is thinking…");
+  } else if (isEve) {
+    setStatus(eveLabel(game.turn()) + " to move.");
   } else {
     setStatus(game.in_check() ? "Your move. You are in check." : "Your move.");
   }
@@ -766,7 +814,13 @@ function showOver() {
   icon.textContent = "";
   let title, sub;
 
-  if (game.in_checkmate()) {
+  if (mode === "eve" && game.in_checkmate()) {
+    const winner = game.turn() === "w" ? "b" : "w";
+    playSound("victory");
+    title = eveLabel(winner) + " wins";
+    sub = "By checkmate";
+    icon.appendChild(pieceImg(winner, "k"));
+  } else if (game.in_checkmate()) {
     const youWon = game.turn() !== playerColor;
     playSound(youWon ? "victory" : "defeat");
     title = youWon ? "You beat " + name + "!" : name + " wins";
@@ -808,14 +862,15 @@ function refreshStart() {
     $("freshBtn").hidden = true;
     return;
   }
-  const resumable = paused || !!load(GAME_KEY);
+  const resumable = (paused && mode === "pve") || !!load(GAME_KEY);
   $("startBtn").textContent = resumable ? "Resume game" : "Start game";
   $("freshBtn").hidden = !resumable;
   $("startMsg").textContent = "";
 }
 
 function showGameScreen() {
-  $("deskTitle").textContent = "Play " + engineName();
+  $("deskTitle").textContent = mode === "eve" ? "Engine vs Engine" : "Play " + engineName();
+  $("undoBtn").hidden = mode === "eve";
   paused = false;
   $("startScreen").classList.remove("paused");
   $("startScreen").hidden = true;
@@ -834,13 +889,17 @@ function showStartScreen() {
   $("gameScreen").inert = false;
   $("gameScreen").hidden = true;
   $("startScreen").hidden = false;
+  mode = "pve";
+  setPane("main");
   refreshStart();
+  refreshEveStart();
   window.scrollTo(0, 0);
 }
 
 function startGame() {
   const e = engines[engineKind];
   if (!e || !e.ready) return;
+  mode = "pve";
   playingKind = engineKind;
   const saved = load(GAME_KEY);
   if (saved && game.load_pgn(saved.pgn)) {
@@ -866,6 +925,7 @@ function startGame() {
 function startFresh() {
   const e = engines[engineKind];
   if (!e || !e.ready) return;
+  mode = "pve";
   playingKind = engineKind;
   playerColor = chosenColor;
   showGameScreen();
@@ -885,9 +945,10 @@ function newGame() {
   targets = [];
   lastMove = null;
   resetReadout();
-  const e = curEngine();
-  send(e, "ucinewgame");
-  send(e, "isready");
+  activeEngines().forEach((e) => {
+    send(e, "ucinewgame");
+    send(e, "isready");
+  });
   render();
   maybeEngineMove();
 }
@@ -1064,7 +1125,8 @@ function validateFree(turn) {
 function openFreeDialog() {
   closePick();
   $("freeErr").textContent = "";
-  $("freeEngLabel").textContent = engineName();
+  $("freeEngLabel").textContent = mode === "eve" ? "Black" : engineName();
+  $("freeMeLabel").textContent = mode === "eve" ? "White" : "You";
   document.querySelector('input[name="freeNext"][value="' + (freeNextMine ? "me" : "engine") + '"]').checked = true;
   $("freeDialog").showModal();
 }
@@ -1087,9 +1149,10 @@ function saveFree() {
   targets = [];
   overDone = false;
   resetReadout();
-  const e = curEngine();
-  send(e, "ucinewgame");
-  send(e, "isready");
+  activeEngines().forEach((e) => {
+    send(e, "ucinewgame");
+    send(e, "isready");
+  });
   render();
   checkGameOver();
   maybeEngineMove();
@@ -1137,13 +1200,30 @@ function undo() {
 function pauseGame() {
   paused = true;
   $("gameScreen").inert = true;
+  if (mode === "eve") {
+    stopSearch();
+    setStatus("Paused.");
+  }
   $("startScreen").classList.add("paused");
   $("startScreen").hidden = false;
+  setPane(mode === "eve" ? "eve" : "main");
   refreshStart();
-  $("startBtn").focus();
+  refreshEveStart();
+  (mode === "eve" ? $("eveStartBtn") : $("startBtn")).focus();
 }
 
 function resumeGame() {
+  if (paused && mode === "eve") {
+    if (!eveReady()) return;
+    paused = false;
+    $("startScreen").classList.remove("paused");
+    $("startScreen").hidden = true;
+    $("gameScreen").inert = false;
+    refreshEveStart();
+    render();
+    maybeEngineMove();
+    return;
+  }
   const e = engines[engineKind];
   if (!paused || !e || !e.ready) return;
   paused = false;
@@ -1166,7 +1246,7 @@ function endGame() {
   selected = null;
   targets = [];
   lastMove = null;
-  store(GAME_KEY, null);
+  store(mode === "eve" ? EVE_KEY : GAME_KEY, null);
   showStartScreen();
 }
 
@@ -1188,11 +1268,20 @@ const settingsDlg = $("settingsDialog");
 const overDlg = $("overDialog");
 
 function openSettings() {
-  $("settingsBlock").dataset.engine = $("gameScreen").hidden ? engineKind : playingKind;
+  const inEve = $("gameScreen").hidden ? $("startCard").dataset.pane === "eve" : mode === "eve";
+  $("settingsBlock").dataset.mode = inEve ? "eve" : "pve";
+  $("settingsBlock").dataset.engine = inEve
+    ? eveSel.w === "stockfish" || eveSel.b === "stockfish"
+      ? "stockfish"
+      : "nova"
+    : $("gameScreen").hidden
+    ? engineKind
+    : playingKind;
   settingsDlg.showModal();
 }
 $("gearStart").onclick = openSettings;
 $("gearGame").onclick = openSettings;
+$("gearEve").onclick = openSettings;
 $("settingsClose").onclick = () => settingsDlg.close();
 
 [settingsDlg, overDlg].forEach((dlg) => {
@@ -1211,7 +1300,8 @@ $("resultBtn").onclick = () => {
   showOver();
 };
 $("overRematch").onclick = () => {
-  playerColor = playerColor === "w" ? "b" : "w";
+  if (mode === "eve") swapEveSides();
+  else playerColor = playerColor === "w" ? "b" : "w";
   newGame();
 };
 const tiles = Array.from(document.querySelectorAll(".tile"));
@@ -1247,10 +1337,175 @@ $("soundToggle").onchange = saveSettings;
 SETTING_IDS.forEach((id) => {
   $(id).onchange = () => {
     if (id === "threadsIn") clampThreads();
-    if (id !== "timeSel") markOptionsDirty();
+    if (id !== "timeSel" && id !== "eveTime") markOptionsDirty();
     saveSettings();
   };
 });
+
+const otherKind = (k) => (k === "nova" ? "stockfish" : "nova");
+const cardEl = $("startCard");
+const cardView = $("cardView");
+
+function fitPane() {
+  const p = cardEl.dataset.pane === "eve" ? $("paneEve") : $("paneMain");
+  if (p.offsetHeight) cardView.style.height = p.offsetHeight + "px";
+}
+
+function setPane(pane, focusNav) {
+  cardEl.dataset.pane = pane;
+  $("paneMain").inert = pane !== "main";
+  $("paneEve").inert = pane !== "eve";
+  fitPane();
+  if (pane === "eve") prepareEve();
+  else if (!(mode === "eve" && !$("gameScreen").hidden)) disposeEve();
+  refreshEveStart();
+  if (focusNav) (pane === "eve" ? $("toMain") : $("toEve")).focus();
+}
+
+function syncEveUI() {
+  const { w, b } = eveSel;
+  $("whiteSel").value = w;
+  $("blackSel").value = b;
+  $("matchSel").value = w === b ? (w === "nova" ? "nova-nova" : "sf-sf") : "nova-sf";
+  $("eveNameW").textContent = ENGINES[w].name;
+  $("eveNameB").textContent = ENGINES[b].name;
+  $("eveSkillValW").textContent = $("eveSkillW").value;
+  $("eveSkillValB").textContent = $("eveSkillB").value;
+}
+
+function setEve(w, b) {
+  eveSel = { w, b };
+  syncEveUI();
+  saveSettings();
+  prepareEve();
+}
+
+function swapEveSides() {
+  eveSel = { w: eveSel.b, b: eveSel.w };
+  const s = $("eveSkillW").value;
+  $("eveSkillW").value = $("eveSkillB").value;
+  $("eveSkillB").value = s;
+  [eve.w, eve.b] = [eve.b, eve.w];
+  if (eve.w) eve.w.side = "w";
+  if (eve.b) eve.b.side = "b";
+  markOptionsDirty();
+  syncEveUI();
+  saveSettings();
+}
+
+function disposeSide(side) {
+  const e = eve[side];
+  if (!e) return;
+  e.disposed = true;
+  if (e.worker) e.worker.terminate();
+  eve[side] = null;
+}
+
+function disposeEve() {
+  disposeSide("w");
+  disposeSide("b");
+  searching = mode === "eve" ? false : searching;
+  $("eveMsg").textContent = "";
+}
+
+async function prepareEve() {
+  ["w", "b"].forEach((side) => {
+    if (eve[side] && eve[side].kind !== eveSel[side]) disposeSide(side);
+    if (!eve[side]) {
+      eve[side] = { kind: eveSel[side], side, worker: null, ready: false, failed: false, ignoreBest: 0, dirty: false, started: false, disposed: false };
+    }
+  });
+  refreshEveStart();
+  const todo = [eve.w, eve.b].filter((e) => e && !e.started);
+  todo.forEach((e) => (e.started = true));
+  if (todo.some((e) => e.kind === "stockfish")) await preload((text) => ($("eveMsg").textContent = text));
+  todo.forEach((e) => {
+    if (!e.disposed) spawn(e);
+  });
+}
+
+function refreshEveStart() {
+  const ready = eveReady();
+  const lock = paused && mode === "eve";
+  ["matchSel", "whiteSel", "blackSel"].forEach((id) => ($(id).disabled = lock));
+  const btn = $("eveStartBtn");
+  btn.disabled = !ready;
+  if (!ready) {
+    const failed = [eve.w, eve.b].some((e) => e && e.failed);
+    btn.textContent = failed ? "Engine unavailable" : "Loading engines…";
+    $("eveFreshBtn").hidden = true;
+    return;
+  }
+  const saved = load(EVE_KEY);
+  const sameSetup = !!saved && saved.kinds && saved.kinds[0] === eveSel.w && saved.kinds[1] === eveSel.b;
+  const resumable = lock || sameSetup;
+  btn.textContent = resumable ? "Resume match" : "Start match";
+  $("eveFreshBtn").hidden = !resumable;
+  $("eveMsg").textContent = "";
+}
+
+function startEve(fresh) {
+  if (!eveReady()) return;
+  mode = "eve";
+  playerColor = "w";
+  const saved = fresh ? null : load(EVE_KEY);
+  const ok = !!saved && saved.kinds && saved.kinds[0] === eveSel.w && saved.kinds[1] === eveSel.b && game.load_pgn(saved.pgn);
+  showGameScreen();
+  if (!ok) {
+    newGame();
+    return;
+  }
+  stopSearch();
+  closeOver();
+  overDone = false;
+  flipped = false;
+  selected = null;
+  targets = [];
+  const h = game.history({ verbose: true });
+  lastMove = h.length ? { from: h[h.length - 1].from, to: h[h.length - 1].to } : null;
+  resetReadout();
+  render();
+  maybeEngineMove();
+}
+
+function positionCmd() {
+  const hdr = game.header();
+  const startFen = hdr && hdr.FEN ? hdr.FEN : null;
+  const hist = game.history({ verbose: true });
+  const t = startFen ? new Chess(startFen) : new Chess();
+  hist.forEach((m) => t.move({ from: m.from, to: m.to, promotion: m.promotion }));
+  if (t.fen() !== game.fen()) return "position fen " + game.fen();
+  const moves = hist.map((m) => m.from + m.to + (m.promotion || ""));
+  return "position " + (startFen ? "fen " + startFen : "startpos") + (moves.length ? " moves " + moves.join(" ") : "");
+}
+
+$("toEve").onclick = () => setPane("eve", true);
+$("toMain").onclick = () => setPane("main", true);
+$("eveStartBtn").onclick = () => (paused ? resumeGame() : startEve(false));
+$("eveFreshBtn").onclick = () => {
+  if (paused) {
+    paused = false;
+    $("startScreen").classList.remove("paused");
+    $("gameScreen").inert = false;
+    refreshEveStart();
+  }
+  startEve(true);
+};
+$("whiteSel").onchange = () => setEve($("whiteSel").value, otherKind($("whiteSel").value));
+$("blackSel").onchange = () => setEve(otherKind($("blackSel").value), $("blackSel").value);
+$("matchSel").onchange = () => {
+  const v = $("matchSel").value;
+  if (v === "sf-sf") setEve("stockfish", "stockfish");
+  else if (v === "nova-nova") setEve("nova", "nova");
+  else if (eveSel.w === eveSel.b) setEve("nova", "stockfish");
+};
+$("eveSkillW").oninput = () => ($("eveSkillValW").textContent = $("eveSkillW").value);
+$("eveSkillB").oninput = () => ($("eveSkillValB").textContent = $("eveSkillB").value);
+if ("ResizeObserver" in window) {
+  const ro = new ResizeObserver(fitPane);
+  ro.observe($("paneMain"));
+  ro.observe($("paneEve"));
+}
 
 async function loadVersion() {
   try {
@@ -1294,6 +1549,9 @@ async function loadVersion() {
     $("engineSel").value = engineKind;
   }
   playingKind = engineKind;
+  if (ENGINES[saved.eveW] && ENGINES[saved.eveB]) eveSel = { w: saved.eveW, b: saved.eveB };
+  syncEveUI();
+  fitPane();
 
   render();
   addEngine(engineKind);

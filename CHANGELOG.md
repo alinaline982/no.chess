@@ -1,4 +1,8 @@
 # Changelog
+## **1.1.0-beta**
+
+Added Engine vs Engine.
+
 ## **1.0.0-beta**
 
 Added beta versioning. The version shows at the bottom of the settings dialog.
