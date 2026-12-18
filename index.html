@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Public+Sans:wght@400;600;700&display=swap" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="review.css">
 
     <script src="coi-serviceworker.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
@@ -112,8 +113,6 @@
                                 </select>
                             </label>
                         </div>
-                        <p class="hint">Changing White or Black fills in the other side automatically. Threads and Hash are in Settings; two Stockfish engines share the threads and each gets its own Hash.</p>
-
                         <button id="eveStartBtn" class="btn primary big" disabled>Loading engines…</button>
                         <button id="eveFreshBtn" class="btn ghost wide" hidden>Start a new match instead</button>
                         <p id="eveMsg" class="start-msg" aria-live="polite"></p>
@@ -193,6 +192,14 @@
 
     </section>
 
+    <section id="pauseScreen" class="screen pause" hidden aria-label="Paused">
+        <div class="pause-card" role="group" aria-labelledby="pauseTitle">
+            <h1 id="pauseTitle">Paused</h1>
+            <button id="resumeBtn" class="btn primary big wide" type="button">Resume</button>
+            <button id="menuBtn" class="btn raise big wide" type="button">Main menu</button>
+        </div>
+    </section>
+
 </main>
 
 <dialog id="settingsDialog" class="sheet" aria-labelledby="settingsTitle">
@@ -204,8 +211,13 @@
             </button>
         </div>
 
-        <div id="settingsBlock" class="settings-block" data-engine="stockfish" data-mode="pve">
-            <div class="fields">
+        <div class="sheet-tabs" role="tablist" aria-label="Settings categories">
+            <button id="tabEngine" class="stab on" type="button" role="tab" aria-selected="true">Engine settings</button>
+            <button id="tabGame" class="stab" type="button" role="tab" aria-selected="false">Game settings</button>
+        </div>
+
+        <div id="settingsBlock" class="settings-block" data-engine="stockfish" data-mode="pve" data-tab="engine">
+            <div class="fields tab-engine" role="tabpanel" aria-labelledby="tabEngine">
                 <label class="pve-only">Think time per move
                     <select id="timeSel">
                         <option value="1000">1 second</option>
@@ -234,13 +246,26 @@
                 <label class="range pve-only">Strength: <b id="skillVal">20</b> of 20
                     <input id="skillIn" type="range" min="0" max="20" value="20">
                 </label>
+            </div>
+
+            <div class="fields tab-game" role="tabpanel" aria-labelledby="tabGame">
                 <label class="sound-setting">
                     <input id="soundToggle" type="checkbox" checked>
                     Sound effects
                 </label>
+                <label class="sound-setting pve-only">
+                    <input id="premoveToggle" type="checkbox" checked>
+                    Premove
+                </label>
+                <label class="sound-setting pve-only">
+                    <input id="autoReviewToggle" type="checkbox" checked>
+                    Review the game automatically when it ends
+                </label>
+                <label class="sound-setting">
+                    <input id="coachVoiceToggle" type="checkbox" checked>
+                    Coach talks in game review
+                </label>
             </div>
-            <p class="hint pve-only">20 is full power. Lower it if the engine is too strong for you. Changes apply to the engine's next move.</p>
-            <p class="hint eve-only">Think time and each engine's strength are on the Engine vs Engine screen. Changes apply to the next move.</p>
             <p id="appVersion" class="version"></p>
         </div>
     </div>
@@ -325,5 +350,8 @@
 </svg>
 
 <script src="app.js"></script>
+<script src="coach-lines.js"></script>
+<script src="openings.js"></script>
+<script src="review.js"></script>
 </body>
 </html>

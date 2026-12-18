@@ -23,6 +23,7 @@ let drag = null;
 let overTimer = null;
 let overDone = false;
 let paused = false;
+let premoves = [];
 
 let freeMode = false;
 let freePieces = {};
@@ -40,7 +41,6 @@ const SETTING_IDS = ["timeSel", "threadsIn", "hashSel", "skillIn", "eveTime", "e
 
 const sounds = {
   move: new Audio("sound/chess_moving.wav"),
-  click: new Audio("sound/button.mp3"),
   victory: new Audio("sound/victory.mp3"),
   defeat: new Audio("sound/lose.mp3"),
 };
@@ -76,16 +76,18 @@ function playSound(name) {
   } catch {}
 }
 
-document.addEventListener("click", (e) => {
-  const button = e.target.closest("button");
-  if (button && !button.disabled) {
-    playSound("click");
-  }
-});
-
 
 function saveSettings() {
-  const data = { color: chosenColor, engine: engineKind, sounds: $("soundToggle").checked, eveW: eveSel.w, eveB: eveSel.b };
+  const data = {
+    color: chosenColor,
+    engine: engineKind,
+    sounds: $("soundToggle").checked,
+    premove: $("premoveToggle").checked,
+    autoReview: $("autoReviewToggle").checked,
+    coachVoice: $("coachVoiceToggle").checked,
+    eveW: eveSel.w,
+    eveB: eveSel.b,
+  };
   SETTING_IDS.forEach((id) => {
     if (!$(id).disabled) data[id] = $(id).value;
   });
@@ -355,6 +357,7 @@ function onBestMove(e, line) {
   render(null, m ? moveAnim(m) : null);
   checkGameOver();
   if (mode === "eve") maybeEngineMove();
+  else if (premoves.length) setTimeout(runPremove, reducedMotion() ? 0 : 220);
 }
 
 function orientation() {
@@ -411,10 +414,14 @@ function animateMoves(list) {
 }
 
 function render(focusSq, anim) {
+  if (window.Review && Review.active) {
+    Review.draw();
+    return;
+  }
   const o = orientation();
-  const grid = freeMode ? freeGrid() : game.board();
+  const grid = freeMode ? freeGrid() : premoving() && premoves.length ? premovePosition().board() : game.board();
   const inCheckSq = !freeMode && game.in_check() ? findKing(game.turn()) : null;
-  const myTurn = freeMode || (mode === "pve" && !searching && !game.game_over() && game.turn() === playerColor);
+  const myTurn = freeMode || premoving() || (mode === "pve" && !searching && !game.game_over() && game.turn() === playerColor);
   boardEl.innerHTML = "";
 
   for (let row = 0; row < 8; row++) {
@@ -435,6 +442,7 @@ function render(focusSq, anim) {
       if (!freeMode && lastMove && (name === lastMove.from || name === lastMove.to)) sq.classList.add("last");
       if (name === selected) sq.classList.add("sel");
       if (name === inCheckSq) sq.classList.add("check");
+      if (premoves.some((p) => name === p.from || name === p.to)) sq.classList.add("pre");
       if (!freeMode && targets.includes(name)) {
         sq.classList.add("target");
         if (piece) sq.classList.add("has-piece");
@@ -480,6 +488,7 @@ function render(focusSq, anim) {
   bottom.dataset.side = o;
   $("evalBar").classList.toggle("flipped", o === "b");
   $("resultBtn").hidden = freeMode || !game.game_over();
+  if (window.Review) Review.sync();
 
   renderMoves();
   updateStatus();
@@ -530,13 +539,83 @@ function renderMoves() {
   el.scrollTop = el.scrollHeight;
 }
 
+function premoving() {
+  return (
+    !freeMode &&
+    mode === "pve" &&
+    !paused &&
+    !game.game_over() &&
+    game.turn() !== playerColor &&
+    $("premoveToggle").checked &&
+    !$("gameScreen").hidden
+  );
+}
+
+function flipToPlayer(fen) {
+  const parts = fen.split(" ");
+  parts[1] = playerColor;
+  parts[3] = "-";
+  return parts.join(" ");
+}
+
+function premovePosition() {
+  let t = new Chess(flipToPlayer(game.fen()));
+  for (let i = 0; i < premoves.length; i++) {
+    const m = t.move({ from: premoves[i].from, to: premoves[i].to, promotion: "q" });
+    if (!m) {
+      premoves = premoves.slice(0, i);
+      break;
+    }
+    t = new Chess(flipToPlayer(t.fen()));
+  }
+  return t;
+}
+
+function preMovesFrom(name) {
+  return premovePosition()
+    .moves({ square: name, verbose: true })
+    .map((m) => m.to);
+}
+
+function setPremove(from, to, animate) {
+  premoves.push({ from, to });
+  selected = null;
+  targets = [];
+  render(null, animate ? [{ from, to }] : null);
+}
+
+function clearPremoves() {
+  if (!premoves.length) return;
+  premoves = [];
+  render();
+}
+
+function runPremove() {
+  const pm = premoves.shift();
+  if (!pm) return;
+  if (freeMode || paused || game.game_over() || game.turn() !== playerColor) {
+    premoves = [];
+    render();
+    return;
+  }
+  const found = game.moves({ square: pm.from, verbose: true }).find((m) => m.to === pm.to);
+  if (!found) {
+    premoves = [];
+    render();
+    return;
+  }
+  makeMove(pm.from, pm.to, found.flags.includes("p") ? "q" : undefined, false);
+}
+
 function canPlay() {
   if (freeMode) return true;
   if (mode === "eve") return false;
+  if (premoving()) return true;
   return curReady() && !searching && !game.game_over() && game.turn() === playerColor;
 }
 
 function movesFrom(name) {
+  if (premoving()) return preMovesFrom(name);
   return game.moves({ square: name, verbose: true }).map((m) => m.to);
 }
 
@@ -550,10 +629,12 @@ function onSquare(name, viaKeyboard) {
   }
 
   const piece = pieceAt(name);
+  const hadSelection = !!selected;
   if (piece && (freeMode || piece.color === playerColor)) {
     selected = name;
     targets = freeMode ? [] : movesFrom(name);
   } else {
+    if (!hadSelection) premoves = [];
     selected = null;
     targets = [];
   }
@@ -563,6 +644,10 @@ function onSquare(name, viaKeyboard) {
 function tryMove(from, to, animate) {
   if (freeMode) {
     freeMove(from, to, animate);
+    return;
+  }
+  if (premoving()) {
+    setPremove(from, to, animate);
     return;
   }
   const found = game.moves({ square: from, verbose: true }).filter((m) => m.to === to);
@@ -603,6 +688,7 @@ boardEl.addEventListener("pointerdown", (e) => {
   }
 
   const piece = pieceAt(name);
+  const hadSelection = !!selected;
   if (piece && (freeMode || piece.color === playerColor)) {
     e.preventDefault();
     selected = name;
@@ -613,6 +699,7 @@ boardEl.addEventListener("pointerdown", (e) => {
     } catch {}
     render();
   } else {
+    if (!hadSelection) premoves = [];
     selected = null;
     targets = [];
     render();
@@ -657,6 +744,13 @@ function cancelDrag(e) {
   snapBack(d);
 }
 boardEl.addEventListener("pointercancel", cancelDrag);
+boardEl.addEventListener("contextmenu", (e) => {
+  if (!premoves.length) return;
+  e.preventDefault();
+  selected = null;
+  targets = [];
+  clearPremoves();
+});
 boardEl.addEventListener("lostpointercapture", cancelDrag);
 
 boardEl.addEventListener("keydown", (e) => {
@@ -880,6 +974,7 @@ function showGameScreen() {
 }
 
 function showStartScreen() {
+  premoves = [];
   leaveFree();
   stopSearch();
   hidePromo();
@@ -893,6 +988,7 @@ function showStartScreen() {
   setPane("main");
   refreshStart();
   refreshEveStart();
+  if (window.Review) Review.sync();
   window.scrollTo(0, 0);
 }
 
@@ -934,6 +1030,7 @@ function startFresh() {
 }
 
 function newGame() {
+  premoves = [];
   leaveFree();
   stopSearch();
   hidePromo();
@@ -954,7 +1051,9 @@ function newGame() {
 }
 
 function pieceAt(name) {
-  return freeMode ? freePieces[name] || null : game.get(name);
+  if (freeMode) return freePieces[name] || null;
+  if (premoving() && premoves.length) return premovePosition().get(name);
+  return game.get(name);
 }
 
 function canTarget(name, drop) {
@@ -982,6 +1081,7 @@ function setFreeUI() {
 
 function enterFree() {
   if (freeMode || $("gameScreen").hidden) return;
+  premoves = [];
   stopSearch();
   hidePromo();
   closeOver();
@@ -1179,10 +1279,18 @@ document.addEventListener("pointerdown", (e) => {
   if (!(e.target.closest && e.target.closest(".side-tag"))) closePick();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closePick();
+  if (e.key === "Escape") {
+    closePick();
+    if (premoves.length) {
+      selected = null;
+      targets = [];
+      clearPremoves();
+    }
+  }
 });
 
 function undo() {
+  premoves = [];
   stopSearch();
   hidePromo();
   closeOver();
@@ -1199,45 +1307,32 @@ function undo() {
 
 function pauseGame() {
   paused = true;
+  premoves = [];
   $("gameScreen").inert = true;
   if (mode === "eve") {
     stopSearch();
     setStatus("Paused.");
   }
-  $("startScreen").classList.add("paused");
-  $("startScreen").hidden = false;
-  setPane(mode === "eve" ? "eve" : "main");
-  refreshStart();
-  refreshEveStart();
-  (mode === "eve" ? $("eveStartBtn") : $("startBtn")).focus();
+  $("pauseScreen").hidden = false;
+  $("resumeBtn").focus();
 }
 
 function resumeGame() {
-  if (paused && mode === "eve") {
-    if (!eveReady()) return;
-    paused = false;
-    $("startScreen").classList.remove("paused");
-    $("startScreen").hidden = true;
-    $("gameScreen").inert = false;
-    refreshEveStart();
-    render();
-    maybeEngineMove();
-    return;
-  }
-  const e = engines[engineKind];
-  if (!paused || !e || !e.ready) return;
+  if (!paused) return;
+  if (mode === "eve" ? !eveReady() : !curReady()) return;
   paused = false;
-  $("startScreen").classList.remove("paused");
-  $("startScreen").hidden = true;
+  $("pauseScreen").hidden = true;
   $("gameScreen").inert = false;
-  if (engineKind !== playingKind) {
-    stopSearch();
-    playingKind = engineKind;
-    $("deskTitle").textContent = "Play " + engineName();
-    if (e.dirty) applyOptions(e);
-  }
+  refreshStart();
+  refreshEveStart();
   render();
   maybeEngineMove();
+}
+
+function pauseToMenu() {
+  paused = false;
+  $("pauseScreen").hidden = true;
+  showStartScreen();
 }
 
 function endGame() {
@@ -1254,6 +1349,8 @@ $("startBtn").onclick = () => (paused ? resumeGame() : startGame());
 $("freshBtn").onclick = startFresh;
 $("homeBtn").onclick = endGame;
 $("pauseBtn").onclick = pauseGame;
+$("resumeBtn").onclick = resumeGame;
+$("menuBtn").onclick = pauseToMenu;
 $("undoBtn").onclick = undo;
 $("flipBtn").onclick = () => {
   flipped = !flipped;
@@ -1277,8 +1374,20 @@ function openSettings() {
     : $("gameScreen").hidden
     ? engineKind
     : playingKind;
+  const noEngineOptions = inEve && $("settingsBlock").dataset.engine === "nova";
+  setSettingsTab(noEngineOptions ? "game" : "engine");
   settingsDlg.showModal();
 }
+
+function setSettingsTab(tab) {
+  $("settingsBlock").dataset.tab = tab;
+  [["engine", "tabEngine"], ["game", "tabGame"]].forEach(([name, id]) => {
+    $(id).classList.toggle("on", name === tab);
+    $(id).setAttribute("aria-selected", String(name === tab));
+  });
+}
+$("tabEngine").onclick = () => setSettingsTab("engine");
+$("tabGame").onclick = () => setSettingsTab("game");
 $("gearStart").onclick = openSettings;
 $("gearGame").onclick = openSettings;
 $("gearEve").onclick = openSettings;
@@ -1334,6 +1443,20 @@ $("skillIn").oninput = () => {
   $("skillVal").textContent = $("skillIn").value;
 };
 $("soundToggle").onchange = saveSettings;
+$("premoveToggle").onchange = () => {
+  if (!$("premoveToggle").checked) {
+    selected = null;
+    targets = [];
+    premoves = [];
+    if (!$("gameScreen").hidden && !freeMode) render();
+  }
+  saveSettings();
+};
+$("autoReviewToggle").onchange = () => {
+  saveSettings();
+  if (window.Review) Review.sync();
+};
+$("coachVoiceToggle").onchange = saveSettings;
 SETTING_IDS.forEach((id) => {
   $(id).onchange = () => {
     if (id === "threadsIn") clampThreads();
@@ -1359,7 +1482,8 @@ function setPane(pane, focusNav) {
   if (pane === "eve") prepareEve();
   else if (!(mode === "eve" && !$("gameScreen").hidden)) disposeEve();
   refreshEveStart();
-  if (focusNav) (pane === "eve" ? $("toMain") : $("toEve")).focus();
+  if (focusNav) (pane === "eve" ? $("toMain") : $("toEve")).focus({ preventScroll: true });
+  cardView.scrollLeft = 0;
 }
 
 function syncEveUI() {
@@ -1537,6 +1661,9 @@ async function loadVersion() {
   if (typeof saved.sounds === "boolean") {
     $("soundToggle").checked = saved.sounds;
   }
+  ["premove", "autoReview", "coachVoice"].forEach((k) => {
+    if (typeof saved[k] === "boolean") $(k + "Toggle").checked = saved[k];
+  });
   if (saved.engine === "ours") saved.engine = "nova";
   SETTING_IDS.forEach((id) => {
     if (saved[id] !== undefined && !$(id).disabled) $(id).value = saved[id];

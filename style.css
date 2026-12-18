@@ -45,7 +45,7 @@ body {
   border-radius: 10px;
   overflow: hidden;
 }
-.viewport { overflow: hidden; transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+.viewport { overflow: hidden; overflow: clip; transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
 .panes {
   display: flex;
   align-items: flex-start;
@@ -289,7 +289,13 @@ h1 {
 }
 .sq.last::before { background: var(--last); }
 .sq.sel::before { background: var(--sel); }
-.sq.check::before { background: radial-gradient(circle, var(--check) 25%, transparent 75%); }
+.sq.check::before { background: var(--check); }
+.sq.pre::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(214, 69, 65, 0.6);
+}
 
 .sq.target::after {
   content: "";
@@ -710,3 +716,49 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 .eve-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .eve-sides label { display: grid; gap: 5px; }
 .fields select:disabled { opacity: 0.55; cursor: not-allowed; }
+.screen.pause {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(20, 18, 16, 0.78);
+}
+.pause-card {
+  width: min(100%, 340px);
+  padding: 30px 26px 26px;
+  background: var(--surface);
+  border-radius: 10px;
+  text-align: center;
+}
+.pause-card h1 { margin-bottom: 22px; }
+.pause-card .btn.wide { margin-top: 12px; }
+.pause-card .btn.wide:first-of-type { margin-top: 0; }
+
+.sheet-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 4px 0 16px;
+  padding: 4px;
+  background: var(--raise);
+  border-radius: 8px;
+}
+.stab {
+  padding: 9px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.stab:hover { color: var(--ink); }
+.stab.on { background: var(--surface); color: var(--ink); }
+.stab:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.settings-block[data-tab="engine"] .tab-game { display: none; }
+.settings-block[data-tab="game"] .tab-engine { display: none; }

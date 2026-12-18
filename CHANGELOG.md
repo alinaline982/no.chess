@@ -1,4 +1,12 @@
 # Changelog
+## **1.2.0-beta**
+
+Added Game Review.
+
+Added premove. 
+
+Settings now have two categories: Engine settings and Game settings.
+
 ## **1.1.1-beta**
 
 new search and evaluation
