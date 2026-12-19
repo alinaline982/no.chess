@@ -1,0 +1,725 @@
+export const COACH = {
+  name: "Coach",
+  avatar: "coach/avatar.png",
+  audioFolder: "audio/coach/",
+  audioExt: "mp3",
+
+  browserTTS: true,
+  ttsVoice: "",
+  ttsRate: 1,
+  ttsPitch: 1.15,
+};
+
+export const COACH_LINES = {
+  brilliant: {
+    me: [
+      "Brilliant! You gave up material on purpose, and your position gets better because of it.",
+      "That's a brilliant sacrifice. It only works because of what happens a few moves later.",
+      "Wow, a move that looks wrong but is exactly right. Great calculation.",
+      "A brilliant move is rare. You were willing to give something up to win more.",
+      "Excellent vision. This sacrifice makes your pieces much more active.",
+      "Well done. Moves like this are the ones people remember.",
+    ],
+    them: [
+      "That's a brilliant move from them. They gave up material, but the attack is worth it.",
+      "A strong sacrifice. Look at how it opens lines for their pieces.",
+      "They found a tricky idea. This is a move worth studying.",
+      "Be careful, this sacrifice is much better than it first looks.",
+      "A very creative move. It's hard to see why it works.",
+      "They calculated this one well. Learn from it.",
+    ],
+  },
+  great: {
+    me: [
+      "Great move! It was the only move that kept your position healthy.",
+      "A great find. Most other moves here would have made things worse.",
+      "Well done. This was a critical moment and you handled it.",
+      "Finding the only good move is one of the hardest skills in chess. Great job.",
+      "That move was important. You avoided the trap.",
+      "You were careful here, and it paid off.",
+    ],
+    them: [
+      "They found the only move that works here. A great reply.",
+      "That was their best way to stay in the game.",
+      "Annoying, but well played. They avoided the trap.",
+      "A critical move, and they got it right.",
+      "They defended accurately. We need a new plan.",
+      "Strong defence. It was the only good option.",
+    ],
+  },
+  best: {
+    me: [
+      "That's the best move. It does exactly what the position needs.",
+      "Best move! The engine would play the same.",
+      "Perfect. No other move gives you more.",
+      "That's the strongest move on the board.",
+      "Right on target. Keep thinking like this.",
+      "A precise move. You're playing well.",
+    ],
+    them: [
+      "They played the best move. Nothing to criticise here.",
+      "A perfect reply, with no weaknesses to attack.",
+      "The best move again. They're playing accurately.",
+      "Nothing wrong with that. It's the strongest move.",
+      "Precise play from them. We need to stay sharp.",
+      "They found the top move. Stay calm.",
+    ],
+  },
+  excellent: {
+    me: [
+      "An excellent move. It's almost as good as the very best one.",
+      "Very good. The difference from the top move is tiny.",
+      "Excellent choice. You're making smart decisions.",
+      "A strong move that keeps your position healthy.",
+      "Nice and accurate. Keep it up.",
+      "Excellent. A different move was slightly better, but this one is great too.",
+    ],
+    them: [
+      "That's an excellent move from them.",
+      "A strong move. There's little to improve.",
+      "They're playing accurately here.",
+      "A very good reply. We need to stay focused.",
+      "Solid and strong. Nothing to attack yet.",
+      "Excellent play from them. Look for a plan.",
+    ],
+  },
+  good: {
+    me: [
+      "A good move. There was a slightly stronger one, but this keeps the balance.",
+      "Fine. This move does the job, though you could have asked for more.",
+      "Good enough. Next time, look for the most active option.",
+      "Decent. Nothing is wrong, and nothing is gained.",
+      "Safe and sensible. Try to look for a more ambitious move when you can.",
+      "That works. Keep your pieces active.",
+    ],
+    them: [
+      "A good move from them. There was a stronger one.",
+      "Fine for them. There's still room to fight.",
+      "A decent reply. Nothing to worry about.",
+      "They played it safe. Look for a way to build pressure.",
+      "Okay, but not their best. The game is still balanced.",
+      "Not a bad move. Let's see what they do next.",
+    ],
+  },
+  inaccuracy: {
+    me: [
+      "A small inaccuracy. There was a more accurate move.",
+      "Not a big problem, but it gives your opponent a little more.",
+      "Slightly off. Check your options once more before you move.",
+      "A small slip. Small slips add up over a long game.",
+      "That's playable, but it lets your advantage fade a bit.",
+      "An inaccuracy. Try comparing two or three moves before choosing.",
+    ],
+    them: [
+      "They made a small inaccuracy. Their position is a little weaker now.",
+      "Not their sharpest move. Look for a chance to use it.",
+      "A slight slip from them. Stay alert.",
+      "They loosened their position a bit.",
+      "A small gift for you. Try to build on it.",
+      "That helps you a little. Keep looking for improvements.",
+    ],
+  },
+  mistake: {
+    me: [
+      "That's a mistake. Your position got clearly worse.",
+      "Oh no. A better move was available, and the difference is big.",
+      "A mistake. Before you move, ask what your opponent can do next.",
+      "That hurts your position. Take a moment to see what you missed.",
+      "A real mistake, but the game isn't over. Stay focused.",
+      "Everyone makes mistakes. The important part is learning from this one.",
+    ],
+    them: [
+      "That's a mistake from them! Now you have a real chance.",
+      "They slipped. Look for a way to punish it.",
+      "A real mistake. The position just got easier for you.",
+      "Not a good move. Check what it allows.",
+      "They gave you an opening. Don't miss it.",
+      "A mistake from the engine. Use it.",
+    ],
+  },
+  miss: {
+    me: [
+      "You missed a chance. Your opponent's last move allowed something good.",
+      "They made a mistake, and you didn't take advantage of it.",
+      "A missed opportunity. Always check what the last move allowed.",
+      "So close. The strong move was there.",
+      "You let them off the hook. Next time, look at their last move first.",
+      "Don't be sad. Spotting these chances gets easier with practice.",
+    ],
+    them: [
+      "They missed their chance. Lucky for you.",
+      "They didn't punish your mistake. You got away with it.",
+      "A missed opportunity for them. Phew.",
+      "They overlooked a strong move. Make the most of it.",
+      "That could have been much worse for you.",
+      "They let you off the hook. Fix your position now.",
+    ],
+  },
+  blunder: {
+    me: [
+      "That's a blunder. It changes the whole game.",
+      "Ouch. That's a big mistake. Take a breath and look at what happened.",
+      "A blunder. Always check if your pieces can be captured before you move.",
+      "That one hurts. Slow down on critical moves.",
+      "A heavy mistake. Look at the better move and remember the idea.",
+      "Blunders happen to everyone. What matters is how you learn from it.",
+    ],
+    them: [
+      "They blundered! That's a huge mistake.",
+      "The engine really missed that one. Take advantage.",
+      "A big error from them. Now's your chance.",
+      "That's a blunder. The game just swung your way.",
+      "A massive mistake. Make it count.",
+      "They gave you a big gift. Don't waste it.",
+    ],
+  },
+  book: {
+    any: [
+      "This is a known opening move. Learning openings helps you reach a good position fast.",
+      "A book move. Strong players have played it thousands of times.",
+      "Still in theory. The idea is to develop your pieces and fight for the center.",
+      "That's the main line. Good.",
+      "A standard opening move. Keep developing.",
+      "Book move. Nothing unusual yet.",
+      "Theory moves are safe because they have been tested for many years.",
+      "In the opening, try to develop pieces, control the center and castle early.",
+    ],
+  },
+  lastBook: {
+    any: [
+      "That's the last book move. From here you have to find your own moves.",
+      "Here the theory ends. The real game starts now.",
+      "This is where the opening book stops. Time to think for yourself.",
+      "No more theory after this move. Look at what each side is trying to do.",
+      "That's the last move players usually know by heart.",
+      "From here on it's new territory. Look for good squares for your pieces.",
+    ],
+  },
+  event: {
+    check: [
+      "Check! The king has to react.",
+      "That's a check. Nice pressure.",
+      "A check forces their reply.",
+      "Check. Let's see how they get out of it.",
+      "The king is under attack!",
+      "Check! Everyone pay attention.",
+    ],
+    checkThem: [
+      "They give check. Careful!",
+      "Check on your king. Think before you move.",
+      "That's a check against you.",
+      "Your king is in danger. Look for the safe reply.",
+      "They check you. Stay calm.",
+      "Careful, that's a check.",
+    ],
+    castle: [
+      "Castling. A good way to keep your king safe.",
+      "Castled! King safe, rook active.",
+      "Smart. Get that king out of the center.",
+      "Castling is a good habit. Well done.",
+      "King tucked away. That's a safe feeling.",
+      "Nice. Two things done in a single move.",
+    ],
+    castleThem: [
+      "They castle. Their king is safe now.",
+      "Castled. They want a quiet life.",
+      "They tucked the king away.",
+      "That's castling. Standard stuff.",
+      "Their king is safer now. We'll have to work for it.",
+      "The engine castles. Sensible.",
+    ],
+    promote: [
+      "A new queen! This is why we push pawns.",
+      "Promotion! Look at that pawn go.",
+      "Your pawn made it all the way. Congratulations!",
+      "A brand new piece. Well earned.",
+      "Promotion. That changes the game.",
+      "From pawn to power. Nice!",
+    ],
+    promoteThem: [
+      "They promoted a pawn. That's serious.",
+      "A new queen for them. This will be tough.",
+      "Their pawn made it to the end.",
+      "Promotion for the other side. Not good.",
+      "They got a brand new piece.",
+      "Their pawn reached the last rank.",
+    ],
+    mateMe: [
+      "Checkmate! That's how you finish a game.",
+      "And that's mate. Beautifully done.",
+      "Checkmate. You did it!",
+      "The king has nowhere to go. You win!",
+      "Mate! A wonderful finish.",
+      "Game over. That was checkmate!",
+    ],
+    mateThem: [
+      "Checkmate. They got you this time.",
+      "And that's mate. Don't be too hard on yourself.",
+      "The game ends here. A tough one.",
+      "Checkmate. Let's look at how to avoid it next time.",
+      "They found the mate. It happens.",
+      "That's the end. But you can learn from this game.",
+    ],
+    draw: [
+      "The game ends in a draw. Nobody wins, nobody loses.",
+      "A draw. Sometimes that's a fair result.",
+      "It's a draw. Let's see where you could have done more.",
+      "Neither side could break through. A draw.",
+      "That's a draw. Not bad at all.",
+      "A peaceful end to a hard game.",
+    ],
+  },
+  swing: {
+    threwAway: [
+      "You were winning, and now it's slipping away.",
+      "That move gave away your winning advantage.",
+      "It was all going so well. That move changed everything.",
+      "You had a clear advantage. Now it's gone.",
+      "The winning position just disappeared.",
+      "That's the moment the game turned around.",
+    ],
+    comeback: [
+      "A comeback! You were in trouble, and now you're fighting back.",
+      "What a recovery. The game is balanced again.",
+      "You turned it around. Great job!",
+      "From trouble to hope. Nice move.",
+      "You're back in the game!",
+      "That's how you fight back.",
+    ],
+    theyThrewAway: [
+      "They were winning, but that move gave it all back.",
+      "The engine just threw away its advantage.",
+      "Their winning position slipped away. Now it's your game.",
+      "That move cost them the advantage.",
+      "They had it, and then they didn't.",
+      "The tables have turned.",
+    ],
+    theyComeback: [
+      "They're coming back into the game. Be careful.",
+      "The position is turning against you.",
+      "They found their way back. Stay focused.",
+      "That's a good recovery from them.",
+      "They're fighting back hard.",
+      "The advantage is shifting to them.",
+    ],
+  },
+  phase: {
+    middlegame: [
+      "We're in the middlegame now. Time to make plans.",
+      "The opening is over. Now the fight begins.",
+      "Middlegame! Look for targets and good squares for your pieces.",
+      "Pieces are developed. Now think about a plan.",
+      "This is where games are decided.",
+    ],
+    endgame: [
+      "We're in the endgame now. Every pawn counts.",
+      "Fewer pieces now. Activate your king!",
+      "The endgame. Precision matters more than ever.",
+      "Endgame time. Think about passed pawns.",
+      "Less on the board, more to calculate.",
+    ],
+  },
+  analyzing: {
+    any: [
+      "Give me a moment. I'm studying your game.",
+      "Looking at every move. This won't take long.",
+      "Checking each position carefully.",
+      "Almost there. Good games take a bit of time to review.",
+      "I'm thinking about every move you made.",
+      "Hang on. The engine is working hard.",
+      "Counting up your best moves.",
+      "Looking for brilliant ideas. And a few mistakes.",
+      "Let's see how this game really went.",
+      "Don't go anywhere. Your review is coming.",
+    ],
+  },
+  analyzeDone: {
+    any: [
+      "Done! Your review is ready.",
+      "Finished. Let's look at what happened.",
+      "All done. Ready when you are.",
+      "Okay, I've seen everything. Let's talk.",
+      "Analysis complete. Want to see?",
+      "Your game review is ready!",
+    ],
+  },
+  analyzeFail: {
+    any: [
+      "Sorry, I couldn't analyze this game. Try again in a moment.",
+      "Something went wrong with the engine. Please try again.",
+      "The analysis didn't work this time. Reload the page and try again.",
+    ],
+  },
+  summary: {
+    elite: [
+      "Incredible game! You were playing at the engine's level.",
+      "That was close to perfect. I'm impressed.",
+      "Dominating from start to finish. Amazing work!",
+      "Almost no mistakes. You should be proud.",
+      "A masterpiece of a game. Well played!",
+      "Wow. Accuracy like that is rare.",
+    ],
+    great: [
+      "A really strong game. Only a few small slips.",
+      "Very good play! You were in control most of the time.",
+      "Great game. You're getting better, I can tell.",
+      "Dominating the middlegame! This is how you build an advantage.",
+      "Impressive. Just a few moments to improve.",
+      "You played well. Let's see where you can get even better.",
+    ],
+    good: [
+      "A solid game with some good moments.",
+      "Not bad at all. There were a few mistakes, but also some great moves.",
+      "A decent game. Let's find the key moments.",
+      "You played well in parts. Let's look at the rest.",
+      "Good effort. A few turning points are worth a look.",
+      "You've got the basics. Now let's sharpen them.",
+    ],
+    okay: [
+      "A mixed game. Some good ideas, some slips.",
+      "There's potential here. Let's see what went wrong.",
+      "You had your moments. The mistakes are where we'll learn.",
+      "Not your best game, but not your worst either.",
+      "Let's go through the turning points together.",
+      "Some tough moments. Don't worry, we'll fix them.",
+    ],
+    rough: [
+      "That was a rough one. But every game teaches something.",
+      "Lots to learn here. Let's go step by step.",
+      "A tough game. The good news is there's plenty to improve.",
+      "Don't be sad. Let's look at the key mistakes.",
+      "Everyone has games like this. Let's learn from it.",
+      "A hard game. Let's find out where it went wrong.",
+    ],
+    tough: [
+      "This was a very hard game. Let's be kind to ourselves and learn.",
+      "Many mistakes, but that means many chances to improve.",
+      "A difficult one. Let's start with the biggest mistakes.",
+      "Don't give up! Reviewing games is how you get better.",
+      "Rough day on the board. Tomorrow will be better.",
+      "Let's slow down and look at the moves one by one.",
+    ],
+  },
+  result: {
+    win: [
+      "And you won! Congratulations.",
+      "Victory is yours. Well done!",
+      "You beat the engine. That's something to be proud of.",
+      "A win is a win. Great job!",
+      "You did it. Time to celebrate a little.",
+      "The engine lost this time. Nicely done!",
+    ],
+    loss: [
+      "You lost this one, but you'll get them next time.",
+      "The engine won this time. We'll beat it later.",
+      "A loss hurts, but reviewing it makes you stronger.",
+      "Not this time. But I believe in you.",
+      "You lost, but you learned. That's worth something.",
+      "Next game will be better. I promise.",
+    ],
+    draw: [
+      "The game was a draw. Not bad.",
+      "A draw. Neither side could win.",
+      "A fair result. Let's see if you could have won.",
+      "A draw against a strong engine is something.",
+      "No winner this time.",
+      "Equal in the end. Let's see why.",
+    ],
+  },
+  startReview: {
+    any: [
+      "Let's go through your game, one move at a time.",
+      "Here we go. Press Next to see each move.",
+      "Starting from the beginning. Let's see how it went.",
+      "Ready? Let's relive this game.",
+      "Let's look at the moves that mattered.",
+      "Follow along. I'll tell you what I think of each move.",
+      "Take your time. Press Next whenever you're ready.",
+      "Good, let's start the review.",
+    ],
+  },
+  firstMove: {
+    any: [
+      "And so it begins. Here's the first move.",
+      "The very first move of the game.",
+      "Every game starts somewhere. This is the first move.",
+      "Opening move. Let's see how it went from here.",
+      "The first step in a long game.",
+      "Here we go. Move number one.",
+    ],
+  },
+  endReview: {
+    any: [
+      "That's the end of the review. Great job looking back.",
+      "That was the whole game. Ready for another one?",
+      "We reached the end. Thank you for reviewing with me.",
+      "Review complete. Want to play again?",
+      "That's all! You learn a lot from looking back.",
+      "The review is over. Time for a rematch?",
+      "Nice work going through everything.",
+      "That's everything. See you in the next game!",
+    ],
+  },
+  idea: {
+    me_promote: [
+      "You promote your pawn, which gives you a powerful new piece.",
+      "Promotion! Passed pawns are strong because they can become queens.",
+    ],
+    them_promote: [
+      "They promote a pawn and get a new queen.",
+      "Their pawn reached the end, which is hard to stop.",
+    ],
+    me_captureQueen: [
+      "You win their queen, the most powerful piece.",
+      "Capturing the queen gives you a huge material edge.",
+    ],
+    them_captureQueen: [
+      "They capture your queen, which is a heavy loss.",
+      "They take your queen. Check what was left unprotected.",
+    ],
+    me_captureRook: [
+      "You capture a rook, which wins a lot of material.",
+      "Winning a rook usually gives you a big advantage.",
+    ],
+    them_captureRook: [
+      "They capture your rook. That's a big gain for them.",
+      "A rook is gone. Check if your pieces are protected.",
+    ],
+    me_captureMinor: [
+      "You win a knight or bishop. Extra material is an advantage.",
+      "Capturing a piece gives you more power on the board.",
+    ],
+    them_captureMinor: [
+      "They win a knight or bishop. Material matters.",
+      "They capture a piece. Always check what your pieces protect.",
+    ],
+    me_capturePawn: [
+      "You win a pawn. Extra pawns help a lot in the endgame.",
+      "A small gain: you captured a pawn.",
+    ],
+    them_capturePawn: [
+      "They take a pawn. Small gains add up.",
+      "A pawn is lost. Try to win it back.",
+    ],
+    me_trade: [
+      "A trade of equal pieces. Trades simplify the game when you're ahead.",
+      "You trade pieces, which can make your king safer.",
+    ],
+    them_trade: [
+      "They trade pieces. Fewer pieces means fewer attacks.",
+      "An even trade. See if the position helps you or them.",
+    ],
+    me_check: [
+      "A check forces your opponent to answer. It can keep the initiative.",
+      "Check! Use checks carefully so they lead somewhere.",
+    ],
+    them_check: [
+      "They give check. You must deal with it first.",
+      "A check. Look for the safest reply.",
+    ],
+    me_castle: [
+      "Castling keeps your king safe and brings your rook into play.",
+      "A good habit: castle early.",
+    ],
+    them_castle: [
+      "They castle. Their king is safer, and their rook joins the game.",
+      "Castled. The king is tucked away.",
+    ],
+    me_retreat: [
+      "You move your attacked piece to safety. Always check if your pieces are under attack.",
+      "A good retreat saves material.",
+    ],
+    them_retreat: [
+      "They save their attacked piece. We have to find a new plan.",
+      "They retreat to safety.",
+    ],
+    me_developKnight: [
+      "This develops your knight. Knights work well close to the center.",
+      "Developing pieces early gives you more options.",
+    ],
+    them_developKnight: [
+      "They develop a knight toward the center.",
+      "Their knight joins the game.",
+    ],
+    me_developBishop: [
+      "You develop your bishop. Bishops like open diagonals.",
+      "A developed bishop eyes the long diagonals.",
+    ],
+    them_developBishop: [
+      "They develop a bishop and open their diagonals.",
+      "Their bishop joins the game.",
+    ],
+    me_centerPawn: [
+      "A pawn in the center gives your pieces more space.",
+      "Controlling the center is one of the main ideas of the opening.",
+    ],
+    them_centerPawn: ["They claim space in the center.", "A center pawn gives their pieces room."],
+    me_pawnMove: [
+      "A pawn move that gains some space.",
+      "Pawn moves can't go back, so use them carefully.",
+    ],
+    them_pawnMove: [
+      "They push a pawn and gain a little space.",
+      "A pawn move. Check what weaknesses it leaves behind.",
+    ],
+    me_moveKing: [
+      "You move your king. Make sure it's safer, not more exposed.",
+      "King moves can help in the endgame.",
+    ],
+    them_moveKing: [
+      "They move their king. Look for a weakness near it.",
+      "Their king steps out. In the endgame, an active king is useful.",
+    ],
+    me_moveQueen: [
+      "You bring your queen into the game. Be careful not to expose her too early.",
+      "An active queen can create threats quickly.",
+    ],
+    them_moveQueen: [
+      "They activate their queen. Watch for threats.",
+      "Their queen comes out. Look for ways to attack her.",
+    ],
+    me_moveRook: [
+      "You activate your rook. Rooks like open files.",
+      "A rook move to a more active square.",
+    ],
+    them_moveRook: ["They activate a rook. Open files matter.", "Their rook gets more active."],
+    me_moveKnight: [
+      "You reposition your knight to a better square.",
+      "Knights are strongest on squares the enemy can't attack.",
+    ],
+    them_moveKnight: [
+      "They reposition their knight.",
+      "A knight maneuver. Check which squares it now eyes.",
+    ],
+    me_moveBishop: [
+      "You reposition your bishop to a more active diagonal.",
+      "Bishops work best on open diagonals.",
+    ],
+    them_moveBishop: ["They reposition their bishop.", "Their bishop looks for a better diagonal."],
+  },
+  problem: {
+    me_allowsMate: [
+      "This move allows checkmate. Always check your opponent's checks and captures before you move.",
+      "That lets your opponent deliver checkmate. Keep your king's escape squares in mind.",
+    ],
+    them_allowsMate: [
+      "Their move allows checkmate. Look for the forcing line.",
+      "They walked into a mating attack. Check every check.",
+    ],
+    me_missedMate: [
+      "You missed a forced checkmate. Look at every check first.",
+      "There was a checkmate available. Checks are the first thing to look at.",
+    ],
+    them_missedMate: [
+      "They missed a forced checkmate. You were lucky.",
+      "A checkmate was available for them, and they didn't see it.",
+    ],
+    me_hangsQueen: [
+      "This leaves your queen where it can be captured. Before moving, check if your pieces are protected.",
+      "Your queen can be taken. Always ask what your opponent can capture.",
+    ],
+    them_hangsQueen: [
+      "This leaves their queen hanging. Can you capture it?",
+      "Their queen is unprotected. Look for a way to win her.",
+    ],
+    me_hangsRook: [
+      "This leaves a rook that can be captured. Check which of your pieces are unprotected.",
+      "You can lose a rook here. Count the attackers and defenders.",
+    ],
+    them_hangsRook: [
+      "This leaves their rook unprotected. Look for a way to win it.",
+      "Their rook can be captured. Check it.",
+    ],
+    me_hangsMinor: [
+      "This leaves a knight or bishop that can be captured. Check what your opponent can take.",
+      "A piece is left unprotected. Protect your pieces or move them to safety.",
+    ],
+    them_hangsMinor: [
+      "This leaves a piece unprotected. Look for a way to win it.",
+      "They left a piece hanging. Check your captures.",
+    ],
+    me_losesPawn: [
+      "This loses a pawn. Small losses add up.",
+      "A pawn can be captured here. Check if it's protected.",
+    ],
+    them_losesPawn: [
+      "This loses a pawn for them. Try to win it.",
+      "They leave a pawn unprotected. See if you can take it.",
+    ],
+  },
+  why: {
+    mate: [
+      "That would have been checkmate. Always look at every check first.",
+      "That ends the game with checkmate right away.",
+    ],
+    promote: [
+      "Promoting gives a pawn the power of a queen.",
+      "A new queen would have been decisive.",
+    ],
+    captureQueen: [
+      "Winning the queen is almost always decisive.",
+      "Without a queen, it's much harder to attack.",
+    ],
+    captureRook: [
+      "A rook is worth five pawns, so that wins a lot of material.",
+      "Winning a rook usually decides the game.",
+    ],
+    captureMinor: [
+      "Winning a knight or bishop gives a clear material advantage.",
+      "Extra material makes everything easier.",
+    ],
+    capturePawn: [
+      "A pawn is small, but extra pawns matter in the endgame.",
+      "Winning material, even a pawn, adds up.",
+    ],
+    trade: [
+      "Trading pieces simplifies the position.",
+      "An even trade was the safest way to keep the balance.",
+    ],
+    check: [
+      "A check forces a reply and keeps the initiative.",
+      "Checks can win time and force the other side to react.",
+    ],
+    castle: [
+      "That keeps the king safe and brings the rook into play.",
+      "Castling is one of the best moves in the opening.",
+    ],
+    retreat: [
+      "That saves the attacked piece.",
+      "Always move or protect a piece that is under attack.",
+    ],
+    developKnight: [
+      "Developing knights early brings them into the game.",
+      "Knights work best near the center.",
+    ],
+    developBishop: [
+      "Bishops need open diagonals to be strong.",
+      "Developing bishops early gives you more options.",
+    ],
+    centerPawn: [
+      "A pawn in the center gives your pieces more room.",
+      "Controlling the center is a main goal in the opening.",
+    ],
+    pawnMove: [
+      "That gains space without creating weaknesses.",
+      "A small pawn move that improves the position.",
+    ],
+    moveKing: [
+      "That brings the king to a safer square.",
+      "A safer king can make a big difference.",
+    ],
+    moveQueen: ["That makes the queen more active.", "An active queen creates more threats."],
+    moveRook: [
+      "That makes the rook more active, ideally on an open file.",
+      "Active rooks are strong rooks.",
+    ],
+    moveKnight: [
+      "That puts the knight on a stronger square.",
+      "A better placed knight makes your position more solid.",
+    ],
+    moveBishop: [
+      "That puts the bishop on a stronger diagonal.",
+      "A better bishop controls more squares.",
+    ],
+  },
+};

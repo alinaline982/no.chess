@@ -1,0 +1,15 @@
+@media (prefers-reduced-motion: reduce) {
+  .panes,
+  .viewport {
+    transition: none;
+  }
+  .evalfill {
+    transition: none;
+  }
+  .think.on span {
+    animation-duration: 0.01ms;
+  }
+  .over[open] {
+    animation: none;
+  }
+}

@@ -1,0 +1,154 @@
+:root {
+  --bg: #312e2b;
+  --surface: #262421;
+  --raise: #3a3733;
+  --line: #45423e;
+  --ink: #f1f1ef;
+  --muted: #a8a6a2;
+  --accent: #9cc25b;
+  --accent-ink: #17200c;
+  --maple: #edd6b0;
+  --walnut: #b88762;
+  --bone: #f1eee6;
+  --ebony: #1b1410;
+  --last: rgba(245, 246, 80, 0.55);
+  --sel: rgba(245, 246, 80, 0.7);
+  --check: rgba(214, 69, 65, 0.85);
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.5;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.icon-btn:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.icon-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.card-gear,
+.card-left {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+}
+
+.card-right {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 2.2rem;
+  line-height: 1.1;
+  margin: 0 0 8px;
+}
+
+.lede {
+  margin: 0;
+  color: var(--muted);
+}
+
+.btn {
+  font: inherit;
+  font-weight: 600;
+  padding: 11px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 0;
+  font-weight: 700;
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn.big {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 17px 16px;
+  font-size: 1.2rem;
+}
+
+.btn:disabled {
+  background: var(--raise);
+  color: var(--muted);
+  cursor: progress;
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.btn.ghost:hover {
+  background: var(--raise);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn.wide {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.btn.raise {
+  background: var(--raise);
+  color: var(--ink);
+  border: 0;
+}
+
+.btn.raise:hover {
+  background: #46423d;
+}

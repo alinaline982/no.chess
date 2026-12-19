@@ -1,0 +1,287 @@
+.table {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12px 16px;
+}
+
+.stage {
+  --board: max(280px, min(calc(100vw - 64px), calc(100vh - 120px), 880px));
+  width: calc(var(--board) + 32px);
+}
+
+.board-wrap {
+  position: relative;
+  display: flex;
+  gap: 10px;
+}
+
+.evalbar {
+  flex: none;
+  width: 22px;
+  height: var(--board);
+  background: var(--ebony);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.evalbar.flipped {
+  justify-content: flex-start;
+}
+
+.evalfill {
+  height: 50%;
+  background: var(--bone);
+  transition: height 0.5s ease;
+}
+
+#board {
+  width: var(--board);
+  height: var(--board);
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  border-radius: 3px;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 0 0 1px #1b1a18;
+}
+
+.sq {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--board) / 8 * 0.8);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sq.playable {
+  cursor: grab;
+}
+
+#board.dragging,
+#board.dragging .sq {
+  cursor: grabbing;
+}
+
+.sq.light {
+  background: var(--maple);
+}
+
+.sq.dark {
+  background: var(--walnut);
+}
+
+.sq.last::before,
+.sq.sel::before,
+.sq.check::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.sq.last::before {
+  background: var(--last);
+}
+
+.sq.sel::before {
+  background: var(--sel);
+}
+
+.sq.check::before {
+  background: var(--check);
+}
+
+.sq.pre::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(214, 69, 65, 0.6);
+}
+
+.sq.target::after {
+  content: "";
+  position: absolute;
+  width: 26%;
+  height: 26%;
+  border-radius: 50%;
+  background: rgba(27, 20, 16, 0.4);
+}
+
+.sq.target.has-piece::after {
+  width: 92%;
+  height: 92%;
+  background: transparent;
+  border: 5px solid rgba(27, 20, 16, 0.4);
+}
+
+.sq.hover {
+  box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.7);
+}
+
+.sq.dragging-from .piece {
+  opacity: 0;
+}
+
+.piece {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.piece img {
+  display: block;
+  width: 92%;
+  height: 92%;
+  image-rendering: pixelated;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.piece.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  will-change: transform;
+}
+
+.coord {
+  position: absolute;
+  z-index: 1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.sq.light .coord {
+  color: var(--walnut);
+}
+
+.sq.dark .coord {
+  color: var(--maple);
+}
+
+.coord.rank {
+  top: 3px;
+  left: 4px;
+}
+
+.coord.file {
+  bottom: 2px;
+  right: 4px;
+}
+
+.sq:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  z-index: 2;
+}
+
+.promo {
+  position: absolute;
+  top: 50%;
+  left: calc(22px + 10px + var(--board) / 2);
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.promo.hidden {
+  display: none;
+}
+
+.promo button {
+  padding: 0;
+  width: calc(var(--board) / 8);
+  height: calc(var(--board) / 8);
+  font-size: calc(var(--board) / 8 * 0.8);
+  line-height: 1;
+  background: var(--maple);
+  color: var(--ebony);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.promo button:hover {
+  background: var(--bone);
+}
+
+.promo button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.think {
+  height: 3px;
+  margin: 10px 0 0 32px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.think span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+}
+
+.think.on span {
+  animation: fill var(--t, 5000ms) linear forwards;
+}
+
+@keyframes fill {
+  to {
+    width: 100%;
+  }
+}
+
+.side-tag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0 8px 32px;
+  font-weight: 600;
+}
+
+.side-tag::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.side-tag[data-side="w"]::before {
+  background: var(--bone);
+  box-shadow: 0 0 0 1px var(--muted);
+}
+
+.side-tag[data-side="b"]::before {
+  background: var(--ebony);
+  box-shadow: 0 0 0 1px var(--muted);
+}
+
+.side-tag {
+  position: relative;
+}

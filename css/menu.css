@@ -1,0 +1,140 @@
+.screen.start {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.start-card {
+  position: relative;
+  width: min(100%, 440px);
+  background: var(--surface);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.viewport {
+  overflow: hidden;
+  overflow: clip;
+  transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.panes {
+  display: flex;
+  align-items: flex-start;
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.start-card[data-pane="eve"] .panes {
+  transform: translateX(-100%);
+}
+
+.pane {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 64px 30px 30px;
+}
+
+.start-msg {
+  margin: 8px 0 0;
+  min-height: 1.4em;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.group-label {
+  display: block;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+
+.playas {
+  margin-top: 20px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 12px;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tile:hover {
+  background: #46423d;
+}
+
+.tile[aria-checked="true"] {
+  border-color: var(--accent);
+  background: #46423d;
+}
+
+.tile[aria-checked="true"] .tile-label::before {
+  content: "✓ ";
+  color: var(--accent);
+}
+
+.tile:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tile-king {
+  width: 100%;
+  aspect-ratio: 1.35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.tile-king img {
+  display: block;
+  height: 80%;
+  width: auto;
+  image-rendering: pixelated;
+}
+
+.tile[data-color="w"] .tile-king {
+  background: var(--walnut);
+}
+
+.tile[data-color="b"] .tile-king {
+  background: var(--maple);
+}
+
+.version {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+.start-version {
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.version:empty,
+.start-version:empty {
+  display: none;
+}

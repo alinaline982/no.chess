@@ -17,7 +17,7 @@ Play around with the settings. There's fun stuffs.
 
 - If the Threads box says multithreading is off, reload the page once.
 - If the page feels slow or your device gets hot, lower Threads and Hash, use a shorter think time, or switch to Nova.
-- On a phone, use 1 to 2 threads and a smaller hash.
+- On a phone, use 1 to 2 threads and a smaller hash or use Nova.
 
 ## Credits and licenses
 

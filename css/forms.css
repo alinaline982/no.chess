@@ -1,0 +1,94 @@
+.engine-pick {
+  display: grid;
+  gap: 6px;
+  margin-top: 24px;
+  font-size: 0.9rem;
+}
+
+.engine-pick select,
+.fields select,
+.fields input[type="number"] {
+  font: inherit;
+  padding: 9px 10px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.engine-pick select:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fields {
+  display: grid;
+  gap: 14px;
+}
+
+.fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.9rem;
+}
+
+.fields label.range {
+  display: block;
+}
+
+.fields label.sound-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fields label.sound-setting input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.fields label.range b {
+  display: inline;
+}
+
+.fields input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  accent-color: var(--accent);
+}
+
+.fields select:focus-visible,
+.fields input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.settings-block[data-engine="nova"] .sf-only {
+  display: none;
+}
+
+.eve-fields {
+  margin-top: 22px;
+}
+
+.eve-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.eve-sides label {
+  display: grid;
+  gap: 5px;
+}
+
+.fields select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

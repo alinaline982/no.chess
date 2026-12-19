@@ -1,9 +1,15 @@
 # Changelog
+## **1.3.0-beta**
+
+Reorganized entire Project for easier access.
+
+Added coach voice.
+
 ## **1.2.0-beta**
 
 Added Game Review.
 
-Added premove. 
+Added premove.
 
 Settings now have two categories: Engine settings and Game settings.
 
