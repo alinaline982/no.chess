@@ -1,3 +1,13 @@
+/*
+ * Nova chess engine
+ * Copyright (c) Nova
+ * SPDX-License-Identifier: CC-BY-SA-4.0
+ *
+ * Licensed under the Creative Commons Attribution-ShareAlike 4.0
+ * International License. See LICENSE-NOVA in this folder, or
+ * https://creativecommons.org/licenses/by-sa/4.0/
+ */
+
 "use strict";
 
 const ENGINE_NAME = "Nova";

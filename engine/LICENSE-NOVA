@@ -1,0 +1,15 @@
+Nova chess engine (engine/nova.js)
+Copyright (c) Nova
+
+This file, engine/nova.js, is licensed under the Creative Commons
+Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
+
+To view a copy of this license, visit:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Full legal code:
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+This applies to Nova only. The rest of this repository, including the
+bundled Stockfish, is covered by the GNU General Public License v3
+(see the LICENSE file in the repository root).

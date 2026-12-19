@@ -23,6 +23,8 @@ Play around with the settings. There's fun stuffs.
 
 This project is released under the **GNU General Public License v3** (see the `LICENSE` file), because it includes Stockfish.
 
+**Nova** (`engine/nova.js`) is licensed separately under **CC BY-SA 4.0** (see `engine/LICENSE-NOVA`): https://creativecommons.org/licenses/by-sa/4.0/
+
 - **Stockfish** (GPL v3): https://github.com/official-stockfish/Stockfish
 - **Stockfish for the web (WebAssembly build)** (GPL v3): https://github.com/nmrugg/stockfish.js
 - **chess.js** (BSD-2-Clause), for move rules: https://github.com/jhlywa/chess.js
